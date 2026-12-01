@@ -143,9 +143,8 @@ def delete_creator(cid: str, cancel: bool = False) -> dict:
 
 # ---------------------------------------------------------------- the whole account
 def delete_account(uid: str, cancel: bool = False) -> dict:
-    """Remove an account and everything it owns: recordings, videos, clips, creators, connected accounts and
-    history. Sign-in is removed too. With `cancel`, videos still being made are stopped instead of being left
-    in the way."""
+    """Remove an account and everything it owns: recordings, videos, clips, creators and history. Sign-in is
+    removed too. With `cancel`, videos still being made are stopped instead of being left in the way."""
     u = auth.get_user(uid)
     if not u:
         return {"ok": False}
@@ -169,12 +168,10 @@ def delete_account(uid: str, cancel: bool = False) -> dict:
     auth.forget(uid)
     creators._mem.pop(uid, None)
     try:
-        from . import accounts
-        accounts._settings_mem.pop(uid, None)
+        from . import usersettings
+        usersettings.forget(uid)
     except Exception:  # noqa: BLE001
         pass
-    from . import posting
-    posting.forget(uid)                            # scheduled posts must not outlive the account that owns them
     usage.forget(uid)
     jobs.remove_folder(config.user_dir(uid), defer=busy)
     return {"ok": True}

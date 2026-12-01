@@ -24,8 +24,9 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 
 from . import admin as admins
 from . import account, load
-from . import (accounts, ai, alerts, auth, baits, config, creators, ctx, db, jobs, live, media, posting,
-               profiles, render, safe, transcribe, usage)
+from . import overview as homeview
+from . import (ai, alerts, auth, baits, config, creators, ctx, db, jobs, live, media,
+               profiles, render, safe, transcribe, usage, usersettings)
 
 from . import tools as _tools  # noqa: E402
 
@@ -39,7 +40,7 @@ def _quiet(fn):
 
 app = FastAPI(title="narezalka", docs_url=None, redoc_url=None, openapi_url=None)
 WEB = config.ROOT / "web"
-OPEN = ("/api/auth/", "/pub/", "/api/public", "/auth/google/", "/auth/verify", "/brand/", "/assets/", "/healthz", "/favicon.ico", "/robots.txt", "/sitemap.xml")
+OPEN = ("/api/auth/", "/api/public", "/auth/google/", "/auth/verify", "/brand/", "/assets/", "/healthz", "/favicon.ico", "/robots.txt", "/sitemap.xml")
 PAGES = {"/": "landing.html", "/login": "auth.html", "/signup": "auth.html", "/reset": "reset.html",
          "/privacy": "legal.html", "/terms": "legal.html", "/acceptable-use": "legal.html"}
 VIDEO_TYPES = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".ts", ".flv"}
@@ -75,7 +76,8 @@ def _startup():
         threading.Thread(target=lambda: _quiet(fetch_model.ensure), daemon=True).start()
     jobs.start()
     live.start()
-    posting.start()
+    threading.Thread(target=alerts.digest_loop, args=(homeview.digest_text,), daemon=True).start()
+    threading.Thread(target=alerts.keep_awake_loop, args=(live.active,), daemon=True).start()
     from . import updates
     updates.start()                  # looks for a newer narezalka every minute, in the background
 
@@ -641,8 +643,8 @@ def status(request: Request):
     from . import updates
     me_ = _me(request)
     return {"user": auth.public(me_), "update": updates.latest() if me_.is_admin else None, "accounts": config.ACCOUNTS, "disk_full": load.disk_full(), "no_ffmpeg": bool(_tools.missing()), "links": {"repo": config.REPO_URL, "follow": config.FOLLOW_URL}, "ai": usage.brief(), "unread": notices.unread(),
-            "tour": not accounts.settings()["tour_done"],
-            "youtube": accounts.youtube_ready(), "connect": {p: accounts.can_connect(p) for p in accounts.PLATFORM_NAMES}, "max_upload_mb": config.MAX_UPLOAD_MB, "upload_part_mb": config.UPLOAD_PART_MB, "max_batch": config.MAX_ACTIVE_JOBS_PER_USER,
+            "tour": not usersettings.settings()["tour_done"],
+            "max_upload_mb": config.MAX_UPLOAD_MB, "upload_part_mb": config.UPLOAD_PART_MB, "max_batch": config.MAX_ACTIVE_JOBS_PER_USER,
             "max_bait_mb": config.MAX_BAIT_MB, "max_bait_sec": config.MAX_BAIT_SEC, "max_baits": config.MAX_BAITS,
             "max_overlay_mb": config.OVERLAY_MAX_MB, "model": _model_state(),
             "download_dir": config.DOWNLOAD_DIR if not config.ACCOUNTS else "",
@@ -799,7 +801,7 @@ def sync(v: str = ""):
         return _sync_unchanged(v) or {"v": token}
     from . import notices
     return {"v": token, "jobs": [jobs.public(j) for j in jobs.list_jobs()], "creators": _creator_rows(),
-            "accounts": accounts.list_accounts(), "ai": usage.brief(), "unread": notices.unread()}
+            "ai": usage.brief(), "unread": notices.unread()}
 
 
 @app.get("/api/jobs")
@@ -1936,87 +1938,24 @@ def ai_test(request: Request):
         raise HTTPException(502, ai.explain(e) or "The AI did not answer: " + _ai_error(e))
 
 
-# ================================================================ posting, accounts, settings
+# ================================================================ overview, settings
 @app.get("/api/overview")
 def overview():
-    return posting.overview()
+    return homeview.overview()
 
 
 @app.get("/api/settings")
 def get_settings():
-    return accounts.public_settings()
+    return usersettings.public_settings()
 
 
 @app.put("/api/settings")
 def put_settings(body: dict = Body(...)):
     try:
-        accounts.save_settings(body)
+        usersettings.save_settings(body)
     except (ValueError, TypeError) as e:
         raise HTTPException(400, str(e))
-    return accounts.public_settings()
-
-
-@app.get("/api/accounts")
-def list_accounts():
-    return accounts.list_accounts()
-
-
-@app.delete("/api/accounts/{aid}")
-def remove_account(aid: str):
-    accounts.remove(aid)
-    return {"ok": True}
-
-
-# ---------------------------------------------------------------- connecting YouTube, Instagram and TikTok
-# Connect sends the browser to the platform's own sign-in page; the platform sends it back here, and the person lands
-# on Settings, Connected apps, with the account added (or a message saying what went wrong).
-def _back(**q):
-    from urllib.parse import urlencode as _ue
-    return RedirectResponse("/app/settings/apps?" + _ue(q), 303)
-
-
-@app.get("/oauth/{platform}/start")
-def connect_start(platform: str):
-    if platform not in accounts.PLATFORM_NAMES:
-        raise HTTPException(404)
-    try:
-        return RedirectResponse(accounts.connect_url(platform), 303)
-    except ValueError as e:
-        return _back(connect_error=str(e))
-
-
-@app.get("/oauth/{platform}/callback")
-def connect_callback(platform: str, code: str = "", state: str = "", error: str = "", error_description: str = "",
-                     error_reason: str = ""):
-    if platform not in accounts.PLATFORM_NAMES:
-        raise HTTPException(404)
-    name = accounts.PLATFORM_NAMES[platform]
-    if error or not code:
-        why = "you cancelled" if error in ("access_denied",) or error_reason == "user_denied" else (error_description or error or "no sign-in code came back")
-        return _back(connect_error=f"{name} was not connected: {why[:160]}.")
-    try:
-        _throttle("connect:" + ctx.uid(), 30, 600)
-        acc = accounts.connect_finish(platform, code, state)
-    except HTTPException:
-        raise
-    except Exception as e:  # noqa: BLE001
-        return _back(connect_error=f"{name} was not connected: {safe.friendly(e, 240)}")
-    return _back(connected=platform, name=acc["name"])
-
-
-@app.get("/pub/{token}.mp4")
-def public_clip(token: str):
-    """A clip for a platform to fetch while posting it: one clip, one hour, signed (see accounts.clip_link)."""
-    got = accounts.read_clip_link(token)
-    if not got:
-        raise HTTPException(404)
-    uid, job_id, name = got
-    with ctx.as_user(uid):
-        job = jobs.get(job_id) if re.fullmatch(r"[\w\-]{8,60}", job_id) else None
-        f = Path(job["dir"]) / "clips" / name if job else None
-    if not f or not f.is_file():
-        raise HTTPException(404)
-    return FileResponse(f, media_type="video/mp4", headers={"Cache-Control": "private, no-store"})
+    return usersettings.public_settings()
 
 
 # ---------------------------------------------------------------- where narezalka keeps everything (Settings, Storage)
@@ -2069,21 +2008,6 @@ def storage_put(request: Request, body: dict = Body(...)):
     return storage.info(_on_this_computer(request))
 
 
-@app.get("/api/apps")
-def apps_get(request: Request):
-    _admin(request)
-    return accounts.apps_public()
-
-
-@app.put("/api/apps")
-def apps_put(request: Request, body: dict = Body(...)):
-    _admin(request)
-    try:
-        return accounts.save_app(str(body.get("platform", "")), body.get("client_id"), body.get("client_secret"))
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-
-
 # ---------------------------------------------------------------- YouTube cookies, for servers YouTube refuses
 # A secret like a password: it is saved to a file only this server reads, and never sent back to the page.
 @app.get("/api/youtube-cookies")
@@ -2110,29 +2034,6 @@ def yt_cookies_put(request: Request, body: dict = Body(...)):
             f.chmod(0o600)
     media._yt_refused_until = 0.0        # try YouTube again straight away
     return yt_cookies_get(request)
-
-
-@app.post("/api/posts")
-def add_posts(body: dict = Body(...)):
-    job = jobs.get(str(body.get("job")))
-    clip = next((c for c in job["clips"] if c["id"] == body.get("clip")), None) if job else None
-    if not clip or clip.get("status") != "done":
-        raise HTTPException(404, "Клип ещё не готов")
-    made = posting.enqueue(job, clip, [str(a) for a in body.get("accounts", [])][:20], now=bool(body.get("now")))
-    if not made:
-        raise HTTPException(400, "Ничего не добавлено в очередь. Выберите хотя бы один аккаунт, куда клип ещё не публиковался.")
-    return {"queued": len(made)}
-
-
-@app.post("/api/posts/{pid}/{action}")
-def post_action(pid: str, action: str):
-    try:
-        {"cancel": posting.cancel, "retry": posting.retry}[action](pid)
-    except KeyError:
-        raise HTTPException(404)
-    except ValueError as e:
-        raise HTTPException(400, str(e))
-    return {"ok": True}
 
 
 @app.post("/api/alerts/test")

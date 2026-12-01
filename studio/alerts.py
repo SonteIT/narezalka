@@ -6,17 +6,17 @@ import httpx
 
 import os
 
-from . import accounts, auth, ctx
+from . import auth, ctx, usersettings
 
 
 def configured() -> bool:
-    s = accounts.settings()
+    s = usersettings.settings()
     return bool(s["discord_webhook"] or (s["telegram_token"] and s["telegram_chat"]))
 
 
 def send(text: str) -> list:
     """Returns a list of problems (empty when every configured channel accepted the message)."""
-    s = accounts.settings()
+    s = usersettings.settings()
     problems = []
     if s["discord_webhook"]:
         try:
@@ -37,7 +37,7 @@ def send(text: str) -> list:
 
 
 def notify(text: str, kind: str = "live", link: str = ""):
-    """Fire and forget, so a slow network never holds up recording or posting. Also shows in the app's bell."""
+    """Fire and forget, so a slow network never holds up recording. Also shows in the app's bell."""
     try:
         from . import notices
         uid = ctx.uid_or_none()
@@ -55,17 +55,17 @@ def digest_loop(make_summary):
         for uid in auth.user_ids():
             try:
                 with ctx.as_user(uid):
-                    s = accounts.settings()
+                    s = usersettings.settings()
                     today = time.strftime("%Y-%m-%d")
                     if configured() and time.localtime().tm_hour == s["digest_hour"] and s["last_digest"] != today:
-                        accounts.save_settings({"last_digest": today})
+                        usersettings.save_settings({"last_digest": today})
                         send(make_summary())
             except Exception:  # noqa: BLE001
                 pass
 
 
 def keep_awake_loop(is_busy):
-    """Stops Windows going to sleep while something is recording or waiting to post."""
+    """Stops Windows going to sleep while something is recording."""
     if os.name != "nt":
         return  # servers don't go to sleep
     import ctypes

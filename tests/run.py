@@ -80,7 +80,7 @@ def main() -> int:
                 ("caption place and size: dragged in a 9:16 canvas", ["tests/test_caption_place.py"]),
                 ("Whisper: other languages, word timings, no download", ["tests/test_whisper.py"]),
                 ("Russian big text on the clips", ["tests/test_ru_text.py"]),
-                ("connecting YouTube, Instagram and TikTok", ["tests/test_connect.py"]),
+                ("YouTube cookies for refused downloads", ["tests/test_yt_cookies.py"]),
                 ("the new-version notice", ["tests/test_updates.py"]),
                 ("no limits by default", ["tests/test_limits.py"]),
                 ("captions never overlap, stuck clips, sentence endings", ["tests/test_stuck.py"]),

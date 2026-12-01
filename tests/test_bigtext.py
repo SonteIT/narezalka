@@ -10,7 +10,7 @@ sys.path.insert(0, ".")
 from pathlib import Path  # noqa: E402
 from unittest.mock import patch  # noqa: E402
 
-from studio import auth, creators, ctx, db, jobs, posting, render  # noqa: E402
+from studio import auth, cliptext, creators, ctx, db, jobs, render  # noqa: E402
 
 db.init()
 fails = []
@@ -81,8 +81,8 @@ with ctx.as_user(u.id):
           jobs.create({"type": "file", "path": "", "name": "v.mp4"}, {"description_text": ""}, enqueue=False, creator=c2["id"])["options"]["description_text"]) == ("Mine", ""))
 
 clip = {"description": "My set text", "hashtags": ["gta", "clip"]}
-check("the AI's hashtags are added to the AI's description", posting._caption(clip, {"post_footer": ""}) == "My set text" + NL * 2 + "#gta #clip")
-check("a description the person wrote is posted as it is", posting._caption(dict(clip, fixed_description=True), {"post_footer": "Clipped from @x"}) == "My set text" + NL * 2 + "Clipped from @x")
+check("the AI's hashtags are added to the AI's description", cliptext.caption(clip, {"post_footer": ""}) == "My set text" + NL * 2 + "#gta #clip")
+check("a description the person wrote is posted as it is", cliptext.caption(dict(clip, fixed_description=True), {"post_footer": "Clipped from @x"}) == "My set text" + NL * 2 + "Clipped from @x")
 
 with patch.object(render, "_render_in", return_value={"file": "a.mp4"}) as encode:
     render.render_clip(Path("x.mp4"), Path(os.environ["PEAKCUT_DATA"]) / "out", "a", {"start": 0, "end": 5, "title": "T", "description": "D text"}, [], 1920, 1080)

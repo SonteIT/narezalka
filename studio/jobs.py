@@ -458,7 +458,7 @@ def public(job) -> dict:
     out = {k: v for k, v in job.items() if k not in HIDDEN}
     out["source"] = {k: v for k, v in job["source"].items() if k != "path"}
     out["has_source"] = bool(job.get("source_path"))
-    out["clips"] = [{k: v for k, v in c.items() if k not in ("src", "fixed_words", "fixed_for")} for c in job["clips"]]
+    out["clips"] = [{k: v for k, v in c.items() if k not in ("src", "fixed_words", "fixed_for", "posts")} for c in job["clips"]]
     out["overlay"] = _overlay_public(job.get("overlay"))
     out["insertion"] = _insertion_public(job.get("insertion"))
     ai = job.get("ai") or {}
@@ -559,6 +559,7 @@ def _load_file(f: Path, uid: str):
         job.update(status="done", stage="Запись приостановлена из-за обновления сервера", was_live=True)
     buffered = job.get("kind") == "live" and any((f.parent / "buffer").glob("*.ts"))
     for c in job.get("clips", []):
+        c.pop("posts", None)                 # posting was removed: old job files may still carry its state
         c.setdefault("captions", job["options"]["captions"])
         if c.get("src"):
             c["src"] = _remap(c["src"], f.parent / "clips")

@@ -1207,19 +1207,19 @@ function startTour() {
   // sel: what the step points at.  side: it lives in the sidebar (opened for the step on phones).  dock: where the card sits on phones.
   const steps = [
     {t: "Добро пожаловать в narezalka", x: "Загружаете длинные видео и стримы — получаете вертикальные клипы с субтитрами. Вот короткая экскурсия.",
-     chips: [["link", "Вставить ссылку"], ["scissors", "Получить клипы", 1], ["radio", "Прямые эфиры"], ["send", "Публикация"]]},
+     chips: [["link", "Вставить ссылку"], ["scissors", "Получить клипы", 1], ["radio", "Прямые эфиры"]]},
     {t: "Начните с любого видео", x: "Вставьте ссылку на YouTube, Twitch или Kick либо загрузите файл. narezalka найдёт лучшие моменты и сделает из каждого короткий клип с субтитрами.",
      sel: "#addform", dock: "bottom", chips: [["link", "YouTube"], ["link", "Twitch"], ["link", "Kick"], ["up", "Загрузить", 1]]},
-    {t: "Ваш день с первого взгляда", x: "Главная показывает, что записывается, сколько клипов сделано и опубликовано сегодня и что ждёт публикации.",
-     sel: "#ov .tiles", dock: "bottom", chips: [["radio", "Запись"], ["scissors", "Клипов сегодня", 1], ["send", "Опубликовано"], ["clock", "Ожидание"]]},
+    {t: "Ваш день с первого взгляда", x: "Главная показывает, что записывается и сколько клипов сделано сегодня.",
+     sel: "#ov .tiles", dock: "bottom", chips: [["radio", "Запись"], ["scissors", "Клипов сегодня", 1]]},
     {t: "Все видео в одном месте", x: "«Все видео» показывает всё, что вы обработали. Откройте видео, чтобы увидеть клипы, обрезать их, изменить субтитры или скачать.",
      sel: '#nav [data-v="library"]', side: 1, dock: "bottom", chips: [["film", "Все видео", 1], ["play", "Просмотр"], ["sliders", "Изменить"], ["down", "Скачать"]]},
     {t: "Добавьте авторов, которых клипаете", x: "Дайте каждому автору рабочее место с его каналами. narezalka может записывать эфиры и клипать хайлайты по ходу.",
      sel: '#nav [data-act="newcreator"]', side: 1, dock: "bottom", chips: [["plusc", "Новый автор", 1], ["radio", "Записывать эфиры"], ["bolt", "Клипать хайлайты"]]},
     {t: "ИИ выбирает моменты", x: "Здесь видно, какой ИИ использует сервер и сколько он работал сегодня. Откройте, чтобы узнать, для чего использовался ИИ.",
      sel: "#foot .ai-card", side: 1, dock: "top", chips: [["bolt", "AI", 1], ["chart", "Смотреть расход"]]},
-    {t: "Аккаунт и уведомления", x: "Колокольчик сообщает, когда клипы готовы или запись закончилась. По имени открываются Настройки, где подключаются аккаунты для публикации.",
-     sel: "#foot .me", side: 1, dock: "top", chips: [["bell", "Уведомления", 1], ["cog", "Настройки"], ["plug", "Подключить аккаунты"]]},
+    {t: "Аккаунт и уведомления", x: "Колокольчик сообщает, когда клипы готовы или запись закончилась. По имени открываются Настройки и профиль.",
+     sel: "#foot .me", side: 1, dock: "top", chips: [["bell", "Уведомления", 1], ["cog", "Настройки"]]},
     {t: "Можно начинать клипать", x: "Всё, что вы делаете здесь, видно только вам. Вставьте первую ссылку и нажмите «Сделать клипы».",
      chips: [["link", "Вставить ссылку"], ["scissors", "Сделать клипы", 1]]}];
 
@@ -1321,7 +1321,7 @@ function startTour() {
 }
 
 /* ============================================================ state */
-const S = {status:{styles:{}, layouts:{}}, jobs:[], creators:[], accounts:[], baits:[], overview:null, settings:null,
+const S = {status:{styles:{}, layouts:{}}, jobs:[], creators:[], baits:[], overview:null, settings:null,
            view:"overview", ctab:"clips"};
 const D = {jid:null, cid:null, sig:""};
 const ED = {kind:null, jid:null, cid:null, fid:null, start:0, end:0, offset:0, avail:0,
@@ -1532,7 +1532,7 @@ function drawShell() {  const nav = (v, icon, label, extra = "") => `<button cla
   put($("#foot"), (k ? `<button class="ai-card ${S.view === "usage" ? "on" : ""}" data-act="go" data-v="usage" title="${k.ready ? `AI: ${esc(k.provider || "готов")}, ${k.today_calls || 0} запросов сегодня` : "ИИ не настроен"}">
       <span class="ai-ic">${ic("bolt")}</span><span class="ai-tx"><small>AI</small><b>${k.ready ? esc(k.provider || "Готов") : "Не настроено"}</b></span>${k.ready ? `<span class="ai-n">${(k.today_calls || 0).toLocaleString()} сегодня</span>` : ""}</button>` : "") +
     (S.status.user ? `<div class="me"><button class="me-btn" data-act="acctmenu" aria-haspopup="menu" aria-expanded="false">${meAvatar(S.status.user)}
-      <span class="who">${S.status.accounts === false ? `<b>Настройки</b><span>Ключ ИИ, подключённые приложения</span>` : `<b>${esc(S.status.user.name)}</b><span>${esc(S.status.user.email)}</span>`}</span></button>
+      <span class="who">${S.status.accounts === false ? `<b>Настройки</b><span>Ключ ИИ и настройки</span>` : `<b>${esc(S.status.user.name)}</b><span>${esc(S.status.user.email)}</span>`}</span></button>
       <button class="icon-btn bell" data-act="bell" title="Уведомления" aria-label="Уведомления${S.status.unread ? `, новых: ${S.status.unread}` : ""}" aria-haspopup="dialog">${ic("bell")}${S.status.unread ? `<span class="dotn">${S.status.unread > 9 ? "9+" : S.status.unread}</span>` : ""}</button></div>` : ""));
   const c = creator();
   const recording = S.creators.filter(x => x.live_job).length;
@@ -1540,7 +1540,7 @@ function drawShell() {  const nav = (v, icon, label, extra = "") => `<button cla
   if (S.view === "usage") sub = "Для чего использовался ИИ.";
   if (S.view === "overview") sub = `${greeting()}. Авторов: ${S.creators.length}${recording ? `, записей сейчас: ${recording}` : ""}.`;
   if (S.view === "library") sub = "Все видео и записи по всем авторам.";
-  if (S.view === "settings") sub = (S.status.accounts === false ? "Ваш ключ ИИ и подключённые приложения." : "Профиль, безопасность и подключённые приложения.");
+  if (S.view === "settings") sub = (S.status.accounts === false ? "Ваш ключ ИИ и настройки." : "Профиль и безопасность.");
   let pic = "", subHtml = null, tabs = "";
   if (c) {
     title = c.name;
@@ -1585,7 +1585,7 @@ function pathFor(v, tab) {
 function fromPath(path) {
   const m = path.match(/^\/app\/creators\/([^/]+)(?:\/(setup|activity|clips))?\/?$/);
   if (m) return ["c:" + decodeURIComponent(m[1]), m[2] || "clips"];
-  const st = path.match(/^\/app\/settings(?:\/(ai|profile|security|apps|storage))?\/?$/);
+  const st = path.match(/^\/app\/settings(?:\/(ai|profile|security|storage))?\/?$/);
   if (st) return ["settings", st[1] || null];
   const k = Object.keys(ROUTES).find(x => ROUTES[x] && path.replace(/\/$/, "") === "/app/" + ROUTES[x]);
   return [k || "overview", "clips"];
@@ -2437,13 +2437,6 @@ async function makeClips() {
 
 /* ============================================================ clips + jobs */
 function scoreCls(s) { return s >= 80 ? "s-hi" : s >= 60 ? "s-mid" : ""; }
-function postPills(c) {
-  return Object.values(c.posts || {}).filter(p => p.status !== "cancelled").map(p => {
-    const cls = p.status === "posted" ? "ok" : p.status === "failed" ? "bad" : "warn";
-    const txt = `${esc(p.account_name)} · ${p.status === "scheduled" ? clock(p.due_at) : p.status}`;
-    return p.url ? `<a class="pill ${cls}" href="${esc(p.url)}" target="_blank" rel="noopener">${txt}</a>` : `<span class="pill ${cls}" title="${esc(p.error || "")}">${txt}</span>`;
-  }).join("");
-}
 function clipHtml(j, c) {
   const m = `/media/${j.id}/`, a = `data-j="${j.id}" data-c="${esc(c.id)}"`;
   const body = c.status === "done" ? `<img src="${m}${esc(c.cover)}?v=${c.version}" alt="" loading="lazy"><span class="veil"><span>${ic("play")}</span></span>`
@@ -2456,7 +2449,6 @@ function clipHtml(j, c) {
     <div class="clip-body">
       <div class="hook">${esc(c.hook || "Клип без названия")}</div>
       <div class="ttl">${esc(c.title)}</div>
-      ${postPills(c) ? `<div class="row" style="gap:4px">${postPills(c)}</div>` : ""}
       <div class="clip-foot">
         ${busyClip ? "" : `<label class="selck" title="Выбрать этот клип"><input type="checkbox" data-sel="${key}" ${sel().has(key) ? "checked" : ""} aria-label="Выбрать этот клип"></label>`}
         ${c.status === "done" ? (S.status.download_dir
@@ -2465,7 +2457,7 @@ function clipHtml(j, c) {
         <button class="btn sm icon ghost" data-act="copy" ${a} title="Скопировать текст поста" aria-label="Скопировать текст поста">${ic("copy")}</button>
         ${busyClip ? "" : `<button class="btn sm icon ghost" data-act="delclip" ${a} title="Удалить этот клип" aria-label="Удалить этот клип">${ic("trash")}</button>`}
         <span class="grow"></span>
-        ${c.status === "done" ? `<button class="btn sm" data-act="openclip" ${a}>${ic("send")}Публикация</button>` : ""}
+        ${c.status === "done" ? `<button class="btn sm" data-act="openclip" ${a}>${ic("sliders")}Открыть</button>` : ""}
       </div>
     </div></article>`;
 }
@@ -2622,7 +2614,6 @@ async function saveChannels(chs, main) {
 }
 function drawCreatorForm() {
   const c = creator(), box = $("#cform"); if (!c || !box) return;
-  const A = S.accounts;
   box.innerHTML = `<div class="card"><h2>Их эфир</h2><p class="help">Откуда записывать и запускать ли автоматически.</p>
       <div class="chans">${channelRows(c)}</div>
       <div class="fields" style="margin-top:14px"><label class="sw span"><input type="checkbox" data-k="auto_watch" ${c.auto_watch ? "checked" : ""}><span>Записывать автоматически, когда автор выходит в эфир<small>Проверяет сразу, затем каждые две минуты.</small></span></label></div></div>
@@ -2648,22 +2639,13 @@ function drawCreatorForm() {
         <label class="f">Отбор моментов<select data-k="pick_quality">${opts({normal:"Сбалансированный", strict:"Строгий: fewer, stronger clips"}, c.pick_quality)}</select></label>
         <label class="sw span"><input type="checkbox" data-k="big_text" ${c.big_text === false ? "" : "checked"}>Показывать большой текст на клипах</label>
         <label class="f span">Большой текст на каждом клипе<input data-k="hook_text" maxlength="60" value="${esc(c.hook_text || "")}" placeholder="Пусто — ИИ напишет своё для каждого клипа"><small class="sub" style="font-weight:400">Для кампании, где нужна одна фраза на каждом клипе. Показывается ровно как написано.</small></label>
-        <label class="f span">Описание для каждого клипа<textarea data-k="description_text" rows="3" maxlength="2000" placeholder="Пусто — ИИ напишет своё для каждого клипа">${esc(c.description_text || "")}</textarea><small class="sub" style="font-weight:400">Пишется один раз и становится описанием каждого клипа автора, ровно как написано. Публикуется как есть, без хэштегов ИИ.</small></label>
+        <label class="f span">Описание для каждого клипа<textarea data-k="description_text" rows="3" maxlength="2000" placeholder="Пусто — ИИ напишет своё для каждого клипа">${esc(c.description_text || "")}</textarea><small class="sub" style="font-weight:400">Пишется один раз и становится описанием каждого клипа автора, ровно как написано. Хэштеги ИИ к нему не добавляются.</small></label>
         <label class="f">Сколько минут эфира хранить<input data-k="buffer_min" type="number" value="${c.buffer_min}"></label></div></div>
-    <div class="card"><h2>Публикация</h2><p class="help">${A.length ? "Выберите аккаунты, куда публикуются клипы автора. Один аккаунт может быть у нескольких авторов." : "Аккаунты ещё не подключены. Подключите в Настройках и вернитесь."}</p>
-      ${A.length ? `<div class="row" style="margin-bottom:16px">${A.map(a => `<label class="ck"><input type="checkbox" data-acc value="${esc(a.id)}" ${c.accounts.includes(a.id) ? "checked" : ""}>${esc(a.label)} · ${esc(a.name)}</label>`).join("")}</div>` : `<button class="btn" data-act="go" data-v="settings" style="margin-bottom:16px">${ic("cog")}Открыть настройки</button>`}
-      <div class="fields"><label class="sw span"><input type="checkbox" data-k="autopost" ${c.autopost ? "checked" : ""}><span>Публиковать новые клипы автоматически<small>Клипы с достаточно высокой оценкой публикуются без вашего подтверждения.</small></span></label>
-        <label class="f">Автопубликовать клипы с оценкой не ниже<input data-k="post_min_score" type="number" min="0" max="100" value="${c.post_min_score}"></label>
-        <label class="f">Минут между постами в одном аккаунте<input data-k="post_gap_min" type="number" value="${c.post_gap_min}"></label>
-        <label class="f">Максимум постов в аккаунте в день<input data-k="daily_cap" type="number" value="${c.daily_cap}"></label>
-        <label class="f">Кто видит посты (YouTube, TikTok)<select data-k="privacy">${opts({public:"Публичный", unlisted:"По ссылке", private:"Приватный"}, c.privacy)}</select></label>
-        <label class="f">Оплата за 1 000 просмотров ($)<input data-k="rate_per_1k" type="number" step="0.1" min="0" value="${c.rate_per_1k}"></label>
-        <label class="f span">Строка, добавляемая в каждый пост (автор, тег кампании)<input data-k="post_footer" value="${esc(c.post_footer)}" placeholder="Клип с @streamer"></label></div></div>
     <div class="card danger-card"><h2>Удалить этого автора</h2><p class="help">Удаляет ${esc(c.name)}, настройки и все видео и клипы, привязанные к нему. Это нельзя отменить.</p>
       <button class="btn danger" data-act="delcreator">${ic("trash")}Удалить автора</button></div>
     <div class="savebar" id="savebar"><span>${ic("warn")}You have unsaved changes</span><button class="btn ghost" data-act="cdiscard">Discard</button><button class="btn primary" data-act="csave">${ic("check")}Сохранить changes</button></div>`;
 }
-const creatorForm = () => { const d = {}; $$("#cform [data-k]").forEach(i => { if (i.type === "radio") { if (i.checked) d[i.dataset.k] = i.value; } else d[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value; }); d.accounts = $$("#cform [data-acc]:checked").map(i => i.value); return d; };
+const creatorForm = () => { const d = {}; $$("#cform [data-k]").forEach(i => { if (i.type === "radio") { if (i.checked) d[i.dataset.k] = i.value; } else d[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value; }); return d; };
 const dirty = on => $("#savebar")?.classList.toggle("on", on);
 async function saveCreator(quiet) {
   try { await send(`/api/creators/${creatorId()}`, creatorForm(), "PUT"); dirty(false); if (!quiet) toast("Сохранено", "ok"); await tick(); return true; }
@@ -2672,69 +2654,59 @@ async function saveCreator(quiet) {
 function drawLog() {
   const c = creator();
   put($("#clog"), c && c.log.length ? `<div class="card"><div class="log">${c.log.map(l => `<div><time>${when(l.t)}</time><span>${esc(l.msg)}</span></div>`).join("")}</div></div>`
-    : `<div class="empty"><img src="/brand/favicon.svg" alt=""><b>Пока ничего не происходило</b>Записи, клипы и посты этого автора будут здесь.</div>`);
+    : `<div class="empty"><img src="/brand/favicon.svg" alt=""><b>Пока ничего не происходило</b>Записи и клипы этого автора будут здесь.</div>`);
 }
 
 /* ============================================================ overview */
 async function loadOverview() { try { S.overview = await api("/api/overview"); } catch { return; } drawOverview(); }
 function barChart(daily) {
   const W = 720, H = 230, pl = 30, pb = 28, pt = 12, n = daily.length, ch = H - pt - pb;
-  const peak = Math.max(1, ...daily.map(d => Math.max(d.clips, d.posted)));
-  const step = Math.max(1, Math.ceil(peak / 4)), top = step * 4, cw = (W - pl) / n, bw = Math.min(14, (cw - 10) / 2);
+  const peak = Math.max(1, ...daily.map(d => d.clips));
+  const step = Math.max(1, Math.ceil(peak / 4)), top = step * 4, cw = (W - pl) / n, bw = Math.min(18, cw - 12);
   const y = v => pt + ch * (1 - v / top);
   let g = "";
   for (let i = 0; i <= 4; i++) g += `<line class="gl" x1="${pl}" x2="${W}" y1="${y(i * step)}" y2="${y(i * step)}"/><text x="${pl - 8}" y="${y(i * step) + 4}" text-anchor="end">${i * step}</text>`;
   daily.forEach((d, i) => {
     const cx = pl + i * cw + cw / 2, lab = new Date(d.day + "T12:00").toLocaleDateString([], {day:"numeric", month:"short"});
-    g += `<g><title>${lab}: ${d.clips} clips made, ${d.posted} posted${d.views ? ", " + d.views.toLocaleString() + " views" : ""}</title>
-      <rect class="b1" x="${cx - bw - 1}" y="${y(d.clips)}" width="${bw}" height="${Math.max(0, ch * d.clips / top)}" rx="3"/>
-      <rect class="b2" x="${cx + 1}" y="${y(d.posted)}" width="${bw}" height="${Math.max(0, ch * d.posted / top)}" rx="3"/>
+    g += `<g><title>${lab}: ${d.clips} clips</title>
+      <rect class="b1" x="${cx - bw / 2}" y="${y(d.clips)}" width="${bw}" height="${Math.max(0, ch * d.clips / top)}" rx="3"/>
       <rect x="${pl + i * cw}" y="${pt}" width="${cw}" height="${ch}" fill="transparent"/></g>`;
     if (i % 2 === (n - 1) % 2) g += `<text x="${cx}" y="${H - 8}" text-anchor="middle">${i === n - 1 ? "Сегодня" : lab}</text>`;
   });
-  const none = daily.every(d => !d.clips && !d.posted) ? `<text class="none" x="${(W + pl) / 2}" y="${pt + ch / 2}" text-anchor="middle">За последние 14 дней клипов пока нет</text>` : "";
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Клипы созданы и опубликованы по дням, последние 14 дней">${g}${none}</svg>`;
+  const none = daily.every(d => !d.clips) ? `<text class="none" x="${(W + pl) / 2}" y="${pt + ch / 2}" text-anchor="middle">За последние 14 дней клипов пока нет</text>` : "";
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Клипы по дням, последние 14 дней">${g}${none}</svg>`;
 }
 function nextSteps(o) {
   const st = [];
   if (!S.creators.length) st.push(["Добавьте первого автора", "Дайте каждому стримеру своё место, настройки и папку.", "newcreator"]);
   if (!S.jobs.length) st.push(["Сделайте первые клипы", "Вставьте ссылку на видео в поле выше.", "focusurl"]);
-  if (!S.accounts.length) st.push(["Подключите аккаунт для публикации", "YouTube, Instagram или TikTok, в один клик.", "go:settings"]);
   if (S.creators.length && !S.creators.some(c => c.auto_watch)) st.push(["Включите автозапись", "Записывать само, когда автор выходит в эфир.", "go:c:" + S.creators[0].id + ":setup"]);
   return st;
 }
 function drawOverview() {
   const o = S.overview, box = $("#ov"); if (!o || !box) return;
-  const sum = k => o.creators.reduce((a, r) => a + r[k], 0);
-  const d14 = k => (o.daily || []).reduce((a, d) => a + d[k], 0);
-  const state = r => r.state === "recording" ? `<span class="pill live"><span class="dot"></span>Запись</span>` : r.state === "waiting" ? `<span class="pill warn">Ждём эфир</span>` : `<span class="pill">Idle</span>`;
-  const pst = p => p.status === "posted" ? `<span class="pill ok">Опубликовано</span>` : p.status === "failed" ? `<span class="pill bad">Ошибка</span>` : p.status === "posting" ? `<span class="pill warn">Публикуется сейчас</span>` : `<span class="pill warn">${clock(p.due_at)}</span>`;
+  const sum = k => o.creators.reduce((a, r) => a + (r[k] || 0), 0);
+  const d14 = k => (o.daily || []).reduce((a, d) => a + (d[k] || 0), 0);
+  const state = r => r.state === "recording" ? `<span class="pill live"><span class="dot"></span>Запись</span>` : r.state === "waiting" ? `<span class="pill warn">Ждём эфир</span>` : `<span class="pill">Простой</span>`;
   const steps = nextSteps(o);
   put(box, `<div class="tiles">
       <div class="tile"><i>${ic("radio")}</i><b>${o.recording}</b><span>Идёт запись</span></div>
       <div class="tile"><i>${ic("scissors")}</i><b>${sum("clips_today")}</b><span>Клипов сегодня</span></div>
-      <div class="tile"><i>${ic("send")}</i><b>${sum("posted_today")}</b><span>Опубликовано сегодня</span></div>
-      <div class="tile"><i>${ic(sum("failed") ? "warn" : "clock")}</i><b>${sum("queued")}</b><span>Ждёт публикации${sum("failed") ? ` · <span style="color:var(--bad)">${sum("failed")} failed</span>` : ""}</span></div></div>
+      <div class="tile"><i>${ic("film")}</i><b>${sum("clips_total")}</b><span>Клипов всего</span></div>
+      <div class="tile"><i>${ic("user")}</i><b>${o.creators.length}</b><span>Авторов</span></div></div>
     <div class="home-grid">
       <div class="card"><div class="card-head"><div><h2>Активность</h2><p class="sub">Последние 14 дней</p></div>
-          <div class="kpis"><div class="kpi"><b>${d14("clips")}</b><span>Клипов создано</span></div><div class="kpi"><b>${d14("posted")}</b><span>Опубликовано</span></div>
-            <div class="kpi"><b>${sum("views").toLocaleString()}</b><span>Просмотры</span></div><div class="kpi"><b>$${sum("earnings").toFixed(2)}</b><span>Ожидаемый доход</span></div></div></div>
-        <div class="legend"><span><i style="background:var(--brand)"></i>Клипов создано</span><span><i style="background:var(--brand-ink)"></i>Опубликовано</span></div>
+          <div class="kpis"><div class="kpi"><b>${d14("clips")}</b><span>Клипов создано</span></div><div class="kpi"><b>${sum("clips_total")}</b><span>Клипов всего</span></div></div></div>
+        <div class="legend"><span><i style="background:var(--brand)"></i>Клипов создано</span></div>
         ${barChart(o.daily || [])}</div>
       ${aiCard()}
     </div>
     ${steps.length ? `<div class="card"><div class="card-head"><div><h2>Следующие шаги</h2><p class="sub">Завершите настройку narezalka</p></div></div>
       <div class="steps">${steps.map((x, i) => `<button class="step" data-act="step" data-to="${esc(x[2])}"><span class="n">${i + 1}</span><span><b>${esc(x[0])}</b><span class="d">${esc(x[1])}</span></span>${ic("arrowr")}</button>`).join("")}</div></div>` : ""}
-    <div class="card"><div class="card-head"><div><h2>Авторы</h2><p class="sub">Статус и результаты каждого автора</p></div></div>
-      ${o.creators.length ? `<div class="scroll"><table><tr><th>Автор</th><th>Статус</th><th>Автопубликация</th><th class="num">Клипов сегодня</th><th class="num">Опубликовано сегодня</th><th class="num">Ожидание</th><th class="num">Ошибка</th><th class="num">Просмотры</th><th class="num">≈ $</th></tr>
-      ${o.creators.map(r => `<tr><td><a class="lnk" href="#" data-act="go" data-v="c:${esc(r.id)}">${esc(r.name)}</a></td><td>${state(r)}</td><td>${r.autopost ? `<span class="pill ok">On</span>` : `<span class="pill">Off</span>`}</td><td class="num">${r.clips_today} <span class="sub">/ ${r.clips_total}</span></td><td class="num">${r.posted_today} <span class="sub">/ ${r.posted_total}</span></td><td class="num">${r.queued}</td><td class="num">${r.failed}</td><td class="num">${r.views.toLocaleString()}</td><td class="num">${r.earnings.toFixed(2)}</td></tr>`).join("")}</table></div>`
-      : `<div class="empty"><img src="/brand/favicon.svg" alt=""><b>Авторов пока нет</b>Добавьте, чтобы у каждого стримера было своё место.</div>`}</div>
-    <div class="card"><div class="card-head"><div><h2>Очередь публикаций</h2><p class="sub">${o.paused ? "Пауза. Запись и нарезка продолжаются, но публикации не выходят." : "Клипы из очереди выходят в назначенное время."}</p></div>
-        <button class="btn ${o.paused ? "primary" : ""}" data-act="pause">${ic(o.paused ? "play" : "pause")}${o.paused ? "Возобновить публикацию" : "Поставить публикации на паузу"}</button></div>
-      ${o.posts.length ? `<div class="scroll"><table class="stack"><tr><th>Когда</th><th>Клип</th><th>Автор</th><th>Аккаунт</th><th class="num">Просмотры</th><th></th></tr>
-      ${o.posts.map(p => `<tr><td data-l="Статус">${pst(p)}</td><td data-l="Клип" class="c-main">${p.url ? `<a class="lnk" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a>` : esc(p.title)}${p.error ? `<div class="err" style="margin:2px 0 0">${esc(p.error)}</div>` : ""}</td><td data-l="Автор">${esc(p.creator_name || "Нет")}</td><td data-l="Аккаунт">${esc(p.account_name)}</td><td data-l="Просмотры" class="num">${p.views ?? "–"}</td>
-        <td class="c-act" style="text-align:right">${p.status === "scheduled" ? `<button class="btn sm" data-act="pcancel" data-id="${p.id}">Отмена</button>` : p.status === "failed" ? `<button class="btn sm" data-act="pretry" data-id="${p.id}">Повторить</button>` : ""}</td></tr>`).join("")}</table></div>`
-      : `<p class="help">В очереди и в публикациях пока пусто.</p>`}</div>`);
+    <div class="card"><div class="card-head"><div><h2>Авторы</h2><p class="sub">Статус и клипы каждого автора</p></div></div>
+      ${o.creators.length ? `<div class="scroll"><table><tr><th>Автор</th><th>Статус</th><th class="num">Клипов сегодня</th><th class="num">Всего клипов</th></tr>
+      ${o.creators.map(r => `<tr><td><a class="lnk" href="#" data-act="go" data-v="c:${esc(r.id)}">${esc(r.name)}</a></td><td>${state(r)}</td><td class="num">${r.clips_today}</td><td class="num">${r.clips_total}</td></tr>`).join("")}</table></div>`
+      : `<div class="empty"><img src="/brand/favicon.svg" alt=""><b>Авторов пока нет</b>Добавьте, чтобы у каждого стримера было своё место.</div>`}</div>`);
 }
 
 /* ============================================================ Расход ИИ */
@@ -2785,10 +2757,9 @@ function drawUsage() {
 /* ============================================================ settings */
 // With sign-in off there is no profile or password to manage. The AI section is for whoever runs the server.
 const setTabs = () => [
-  ...(S.status.user?.is_admin ? [["ai", "AI", "bolt", "Ваш ИИ: сервис, модель и ключ"]] : []),
+  ...(S.status.user?.is_admin || S.status.accounts === false ? [["ai", "AI", "bolt", "Ваш ИИ: сервис, модель и ключ"]] : []),
   ...(S.status.accounts === false ? [] : [["profile", "Профиль", "user", "Имя, почта и способ входа"],
                                           ["security", "Безопасность", "lock", "Пароль и выход"]]),
-  ["apps", "Подключённые приложения", "plug", "Куда публикуются клипы"],
   ...(S.status.user?.is_admin ? [["storage", "Хранилище", "folder", "Где хранятся видео и клипы"]] : [])];
 function aiHints() {
   const k = S.ai, sel = $("#ai_provider"); if (!k || !sel) return;
@@ -2859,55 +2830,6 @@ async function drawSettings() {
                 <div class="row"><button class="btn primary" data-act="storsave">Использовать эту папку</button><button class="btn ghost" data-act="storchange">Отмена</button></div></div>`
             : `<div class="row" style="margin-top:16px"><button class="btn" data-act="storchange">Сменить папку</button></div>`}</section>`;
     }
-    if (tab === "apps") {
-      const conn = S.accounts || [];
-      const app = (key, name, logo, bg, desc, action, list) => `<div class="appcard"><span class="applogo" style="background:${bg}">${logo}</span>
-          <div class="apptx"><b>${name}</b><span>${desc}</span>${list}</div><div class="appact">${action}</div></div>`;
-      const mine = plat => conn.filter(a => (a.platform || a.label || "").toLowerCase().includes(plat));
-      const listOf = arr => arr.length ? `<div class="applist">${arr.map(a => `<div><span class="pill ok">Connected</span><b>${esc(a.name)}</b><span class="sub">${esc(a.detail || "")}</span>
-          <button class="btn sm ghost" data-act="accremove" data-id="${esc(a.id)}">Disconnect</button></div>`).join("")}</div>` : "";
-      const yt = '<svg viewBox="0 0 24 24"><path fill="#fff" d="M23.5 6.19a3.02 3.02 0 0 0-2.12-2.14C19.5 3.55 12 3.55 12 3.55s-7.5 0-9.38.5A3.02 3.02 0 0 0 .5 6.19C0 8.07 0 12 0 12s0 3.93.5 5.81a3.02 3.02 0 0 0 2.12 2.14c1.88.5 9.38.5 9.38.5s7.5 0 9.38-.5a3.02 3.02 0 0 0 2.12-2.14C24 15.93 24 12 24 12s0-3.93-.5-5.81zM9.55 15.57V8.43L15.82 12l-6.27 3.57z"/></svg>';
-      const ig = '<svg viewBox="0 0 24 24"><path fill="#fff" d="M12 2.16c3.2 0 3.58.01 4.85.07 1.17.05 1.8.25 2.23.41.56.22.96.48 1.38.9.42.42.68.82.9 1.38.16.42.36 1.06.41 2.23.06 1.27.07 1.65.07 4.85s-.01 3.58-.07 4.85c-.05 1.17-.25 1.8-.41 2.23a3.7 3.7 0 0 1-.9 1.38c-.42.42-.82.68-1.38.9-.42.16-1.06.36-2.23.41-1.27.06-1.65.07-4.85.07s-3.58-.01-4.85-.07c-1.17-.05-1.8-.25-2.23-.41a3.7 3.7 0 0 1-1.38-.9 3.7 3.7 0 0 1-.9-1.38c-.16-.42-.36-1.06-.41-2.23C2.17 15.58 2.16 15.2 2.16 12s.01-3.58.07-4.85c.05-1.17.25-1.8.41-2.23.22-.56.48-.96.9-1.38.42-.42.82-.68 1.38-.9.42-.16 1.06-.36 2.23-.41C8.42 2.17 8.8 2.16 12 2.16zM12 5.84a6.16 6.16 0 1 0 0 12.32 6.16 6.16 0 0 0 0-12.32zm0 10.16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.4-11.85a1.44 1.44 0 1 0 0 2.88 1.44 1.44 0 0 0 0-2.88z"/></svg>';
-      const tt = '<svg viewBox="0 0 24 24"><path fill="#fff" d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.3 0 .59.04.86.13v-3.5a6.37 6.37 0 0 0-.86-.05A6.34 6.34 0 0 0 3.15 15.7a6.34 6.34 0 0 0 10.86 4.43 6.3 6.3 0 0 0 1.81-4.43V8.73a8.2 8.2 0 0 0 4.77 1.52V6.8a4.85 4.85 0 0 1-1-.11z"/></svg>';
-      const ok = S.status.connect || {}, admin = me.is_admin;
-      const setup = admin ? await api("/api/apps").catch(() => null) : null;
-      const GUIDE = {
-        youtube: ["https://console.cloud.google.com/apis/credentials", "Google Cloud",
-          ["Создайте проект и включите <b>YouTube Data API v3</b>.", "Создайте <b>OAuth client ID</b> типа <b>Web application</b>.",
-           "Добавьте адрес ниже в <b>Authorised redirect URIs</b>.", "Вставьте сюда Client ID и Client secret."],
-          "Пока Google не проверит приложение, при подключении будет предупреждение, а загрузки останутся приватными."],
-        instagram: ["https://developers.facebook.com/apps", "Meta для разработчиков",
-          ["Создайте <b>Business</b>-приложение и добавьте <b>Instagram</b> (настройка API со входом через Instagram).",
-           "В разделе <b>Business login settings</b> добавьте адрес ниже как redirect URL.", "Вставьте сюда <b>Instagram app ID</b> и <b>Instagram app secret</b>."],
-          "Работает с аккаунтами Creator и Business в Instagram. Пока Meta не проверит приложение, подключаться смогут только добавленные тестировщики."],
-        tiktok: ["https://developers.tiktok.com/apps", "TikTok для разработчиков",
-          ["Создайте приложение и добавьте <b>Login Kit</b> и <b>Content Posting API</b> с включённым Direct Post.",
-           "Добавьте адрес ниже как redirect URI с правами <b>user.info.basic</b> и <b>video.publish</b>.", "Вставьте сюда Client key и Client secret."],
-          "Пока TikTok не проверит приложение, клипы публикуются приватно: их видит только владелец аккаунта."]};
-      const card = (pf, name, logo, bg, desc) => {
-        const accs = mine(pf), st = setup?.[pf], open = S.setupOpen === pf, g = GUIDE[pf];
-        const act = (ok[pf] ? `<a class="btn sm primary" href="/oauth/${pf}/start">${ic("plus")}${accs.length ? "Добавить ещё" : "Подключить"}</a>`
-            : admin ? `<button class="btn sm primary" data-act="appsetup" data-p="${pf}">${ic("cog")}Настроить</button>` : `<span class="pill">Не настроено на этом сервере</span>`)
-          + (ok[pf] && admin ? `<button class="btn sm ghost" data-act="appsetup" data-p="${pf}" title="Изменить приложение ${name} на этом сервере">${ic("cog")}</button>` : "");
-        const panel = open && st ? `<div class="appsetup">
-            <p class="sub">Чтобы люди могли подключить ${name}, один раз зарегистрируйте этот сервер в <a href="${g[0]}" target="_blank" rel="noopener">${g[1]}</a>. Это займёт около пяти минут.</p>
-            <ol>${g[2].map(x => `<li>${x}</li>`).join("")}</ol>
-            <div class="copyrow"><code>${esc(st.redirect)}</code><button class="btn sm" data-act="copytext" data-t="${esc(st.redirect)}">${ic("copy")}Копировать</button></div>
-            ${!st.https && pf !== "youtube" ? `<p class="warnline">${name} принимает только https-адреса. Разместите narezalka на домене с https (или через туннель) и сначала укажите его в PEAKCUT_PUBLIC_URL.</p>` : ""}
-            <div class="fields"><label class="f">${esc(st.id_label)}<input id="app_id" placeholder="${st.ready ? "Сохранено: " + esc(st.id_hint) + ". Вставьте новый, чтобы заменить" : ""}" autocomplete="off" spellcheck="false"></label>
-              <label class="f">${esc(st.secret_label)}<input id="app_secret" type="password" placeholder="${st.ready ? "Сохранено. Вставьте новый, чтобы заменить" : ""}" autocomplete="off"></label></div>
-            <p class="sub">${g[3]}</p>
-            <div class="row"><button class="btn primary" data-act="appsave" data-p="${pf}">Сохранить</button><button class="btn ghost" data-act="appsetup" data-p="">Закрыть</button></div></div>` : "";
-        return `<div class="appcard"><span class="applogo" style="background:${bg}">${logo}</span>
-          <div class="apptx"><b>${name}</b><span>${desc}</span>${listOf(accs)}</div><div class="appact">${act}</div>${panel}</div>`;
-      };
-      body.innerHTML = `<section class="set-sec"><h2>Подключённые приложения</h2><p class="help">Подключите аккаунты, в которые narezalka публикует клипы: нажмите «Подключить», войдите на странице платформы и вернётесь сюда. narezalka никогда не видит ваши пароли. Затем выберите, в какие аккаунты публикует каждый автор, в его настройках.</p>
-        <div class="apps">
-          ${card("youtube", "YouTube", yt, "#FF0000", "Публиковать клипы на канал как Shorts.")}
-          ${card("instagram", "Instagram", ig, "linear-gradient(45deg,#F58529,#DD2A7B,#8134AF)",           "Публиковать клипы как Reels. Нужен аккаунт Creator или Business.")}
-          ${card("tiktok", "TikTok", tt, "#000", "Публиковать клипы прямо в TikTok.")}
-        </div></section>${admin ? await ytCookiesCard(yt) : ""}`;
-    }
   } catch (e) { body.innerHTML = `<div class="set-load">${esc(e.message)}</div>`; }
 }
 async function ytCookiesCard(logo) {
@@ -2928,8 +2850,6 @@ async function ytCookiesCard(logo) {
     <div class="apptx"><b>Cookies YouTube</b><span>${st.saved ? `Сохранено ${new Date(st.updated * 1000).toLocaleString()}. Используется для всех ссылок YouTube.` : "Ничего не сохранено."}</span></div>
     <div class="appact">${act}</div>${panel}</div></div></section>`;
 }
-async function saveSettings() { const d = {}; $$("#sform [data-s]").forEach(i => d[i.dataset.s] = i.value); await send("/api/settings", d, "PUT"); }
-
 /* ============================================================ cut / sound / speed editor */
 function editSummary(e) {
   if (!e) return "";
@@ -3383,12 +3303,7 @@ function drawClipDlg(full) {
         <h3>Текст поста</h3>
         <label class="f">Заголовок<input data-f="title" value="${esc(c.title)}"></label>
         <label class="f">Описание<textarea data-f="description" rows="2">${esc(c.description)}</textarea></label>
-        <button class="btn" data-act="remake">${ic("scissors")}Сохранить и пересоздать clip</button>
-        <h3>Опубликовать</h3>
-        <div id="dposts" class="row" style="gap:4px"></div>
-        ${S.accounts.length ? `<div class="row">${S.accounts.map(a => `<label class="ck"><input type="checkbox" data-pacc value="${esc(a.id)}">${esc(a.label)} · ${esc(a.name)}</label>`).join("")}</div>
-          <div class="row"><button class="btn primary" data-act="postnow">${ic("send")}Опубликовать сейчас</button><button class="btn" data-act="postqueue">Добавить в очередь</button></div>`
-          : `<p class="help">Аккаунты ещё не подключены. Подключите в Настройках.</p>`}
+        <button class="btn" data-act="remake">${ic("scissors")}Сохранить и пересоздать клип</button>
         <div class="row" style="margin-top:auto;padding-top:8px;border-top:1px solid var(--line)">
           ${c.status === "done" ? (S.status.download_dir
             ? `<button class="btn" data-act="saveclip" data-j="${j.id}" data-c="${esc(c.id)}">${ic("down")}Сохранить</button>`
@@ -3397,7 +3312,6 @@ function drawClipDlg(full) {
       </div></div>`;
   } else if (D.sig !== sig) $("#stage").innerHTML = frameHtml(stage);
   D.sig = sig;
-  put($("#dposts"), postPills(c));
   paintClipPos();
   initClipVideo();
 }
@@ -3613,10 +3527,10 @@ async function tick() {
       if (S.view === "overview" && stale) { S.overview = await api("/api/overview"); S.ovAt = Date.now(); render(); }
       return;
     }
-    const {jobs, creators, accounts} = got;
+    const {jobs, creators} = got;
     // a server from before multi-channel support sends only `channel`: show it as that platform's channel
     creators.forEach(c => { if (!c.channels) { const u = c.channel || "", k = /youtu/i.test(u) ? "youtube" : /twitch/i.test(u) ? "twitch" : /kick/i.test(u) ? "kick" : ""; c.channels = k ? {[k]: u} : {}; } });
-    S.jobs = jobs; S.creators = creators; S.accounts = accounts;
+    S.jobs = jobs; S.creators = creators;
     if (got.ai) S.status.ai = got.ai;
     if (got.unread != null) S.status.unread = got.unread;
     if (S.view === "overview") { S.overview = await api("/api/overview"); S.ovAt = Date.now(); }
@@ -3723,7 +3637,6 @@ document.addEventListener("change", async e => {
   if (t.name === "mainch") return;  // saved by its own click handler
   if (t.closest("#cform") && t.type === "radio") { $$("#cform .plan").forEach(l => l.classList.toggle("on", l.contains(t))); return saveCreator(true); }
   if (!t.closest("#cform") || t.type !== "checkbox") return;
-  if (t.dataset.k === "autopost" && t.checked && !await ask("Включить автопубликацию?", "Клипы that score high enough will be posted to the ticked accounts without you seeing them first.", "Включить")) { t.checked = false; return; }
   saveCreator(true);
 });
 
@@ -4048,10 +3961,6 @@ document.addEventListener("click", async e => {
       await send("/api/youtube-cookies", d.remove ? {remove: true} : {text: $("#ytc").value}, "PUT");
       S.setupOpen = ""; toast(d.remove ? "Куки YouTube удалены." : "Сохранено. Теперь YouTube будет их использовать.", "ok"); return drawSettings();
     }
-    if (a === "appsave") {
-      await send("/api/apps", {platform: d.p, client_id: $("#app_id").value, client_secret: $("#app_secret").value}, "PUT");
-      S.setupOpen = ""; S.status = await api("/api/status"); toast("Сохранено. Теперь пользователи могут подключаться.", "ok"); return drawSettings();
-    }
     if (a === "bell") return openBell();
     if (a === "feedback") return openFeedback("bug");
     if (a === "report") return openFeedback("bug", d.ctx);
@@ -4060,31 +3969,13 @@ document.addEventListener("click", async e => {
     if (a === "ntgo") { closePops(); const l = d.link || ""; if (l.startsWith("/app")) { const [v, tab] = fromPath(l); return go(v, tab); } if (l.startsWith("/")) location.href = l; return; }
     if (a === "csave") return void await saveCreator();
     if (a === "cdiscard") { drawCreatorForm(); return toast("Изменения отменены"); }
-    if (a === "pause") { await send("/api/settings", {paused:!S.overview.paused}, "PUT"); return loadOverview(); }
-    if (a === "pcancel" || a === "pretry") { await api(`/api/posts/${d.id}/${a === "pcancel" ? "cancel" : "retry"}`, {method:"POST"}); return loadOverview(); }
-    if (a === "ssave") { await saveSettings(); toast("Сохранено", "ok"); return drawSettings(); }
-    if (a === "plansave") {
-      const p = {}; $$("#sform [data-plan]").forEach(i => { (p[i.dataset.plan] ??= {})[i.dataset.f] = Number(i.value); });
-      await send("/api/settings", {plans:p}, "PUT"); S.status = await api("/api/status"); toast("Тарифы сохранены", "ok"); return drawSettings();
-    }
-    if (a === "testalert") { await saveSettings(); await api("/api/alerts/test", {method:"POST"}); return toast("Тестовое сообщение отправлено. Проверьте телефон.", "ok"); }
-    if (a === "accremove") {
-      if (!await ask("Отключить этот аккаунт?", "Посты, ждущие его, не опубликуются.", "Disconnect", true)) return;
-      await api(`/api/accounts/${d.id}`, {method:"DELETE"}); await tick(); return drawSettings();
-    }
+    if (a === "testalert") { await api("/api/alerts/test", {method:"POST"}); return toast("Тестовое сообщение отправлено. Проверьте телефон.", "ok"); }
     if (a === "remake") {
       const body = {}; $$("#clipdlg [data-f]").forEach(i => {
         body[i.dataset.f] = i.type === "checkbox" ? i.checked
           : (i.type === "number" || i.type === "range") ? Number(i.value) : i.value;
       });
       await send(`/api/jobs/${D.jid}/clips/${D.cid}/render`, body); toast("Пересоздаём клип…", "ok"); return tick();
-    }
-    if (a === "postnow" || a === "postqueue") {
-      const accs = $$("#clipdlg [data-pacc]:checked").map(i => i.value);
-      if (!accs.length) return toast("Сначала отметьте хотя бы один аккаунт.", "bad");
-      if (a === "postnow" && !await ask("Опубликовать сейчас?", `Клип сразу уйдёт в аккаунты: ${accs.length}.`, "Опубликовать сейчас")) return;
-      await send("/api/posts", {job:D.jid, clip:D.cid, accounts:accs, now:a === "postnow"});
-      toast(a === "postnow" ? "Публикуется сейчас" : "Добавлено в очередь", "ok"); return tick();
     }
   } catch (err) { b.disabled = false; toast(err.message, "bad"); }
 });
@@ -4096,12 +3987,7 @@ $("#main").addEventListener("scroll", () => $(".topbar").classList.toggle("stuck
   try { S.status = await api("/api/status"); } catch {}
   await loadBaits();
   const q = new URLSearchParams(location.search);
-  if (q.get("connected") || q.get("connect_error")) {
-    const ok = q.get("connected"), err = q.get("connect_error"), nm = q.get("name");
-    history.replaceState(null, "", location.pathname);
-    setTimeout(() => ok ? toast(`${nm || ok} is connected. Pick it in a creator's Setup to post there.`, "ok") : toast(err, "bad"), 300);
-  }
-  if (q.get("verified")) { history.replaceState(null, "", location.pathname); setTimeout(() => toast("Почта confirmed. Можно начинать клипать.", "ok"), 300); }
+  if (q.get("verified")) { history.replaceState(null, "", location.pathname); setTimeout(() => toast("Почта подтверждена. Можно начинать клипать.", "ok"), 300); }
   if (q.get("verify_error")) { history.replaceState(null, "", location.pathname); setTimeout(() => toast(q.get("verify_error"), "bad"), 300); }
   if (location.pathname.startsWith("/app/")) { const [v, tab] = fromPath(location.pathname); S.view = v; S.ctab = tab; }  // the address decides, before anything loads
   await tick();

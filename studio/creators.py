@@ -21,9 +21,10 @@ DEFAULTS = {"name": "", "channel": "", "style": "bounce", "layout": "blur", "cap
             "plan": "free", "decide_mode": "both", "must_clip_min": 0, "min_gap_min": 2, "pick_quality": "normal",
             "game": "", "hook_text": "", "description_text": "", "big_text": True,
             "trigger_words": "clip that, clip it",
-            "autopost": False, "accounts": [], "post_min_score": 75, "post_gap_min": 45, "daily_cap": 6,
-            "privacy": "public", "post_footer": "", "rate_per_1k": 0.0, "channels": {}}
+            "channels": {}}
 PLATFORMS = ("youtube", "twitch", "kick")
+LEGACY_POSTING = ("autopost", "accounts", "post_min_score", "post_gap_min", "daily_cap",
+                  "privacy", "post_footer", "rate_per_1k")
 
 
 def clean_hook(v) -> str:
@@ -49,6 +50,8 @@ def platform_key(url: str) -> str:
 
 def _fix(c: dict) -> dict:
     """One channel per platform in `channels`; `channel` is the one to record from and is always one of them."""
+    for k in LEGACY_POSTING:            # old creator files may still carry fields from the removed posting feature
+        c.pop(k, None)
     ch = {k: v for k, v in (c.get("channels") or {}).items() if k in PLATFORMS and v}
     if c.get("channel") and platform_key(c["channel"]) and c["channel"] not in ch.values():
         ch.setdefault(platform_key(c["channel"]), c["channel"])
@@ -58,8 +61,7 @@ def _fix(c: dict) -> dict:
     if c.get("channel") not in ch.values():
         c["channel"] = next((ch[k] for k in PLATFORMS if k in ch), "")
     return c
-NUMERIC = {"min_len": (5, 120), "max_len": (10, 180), "max_clips": (1, 20), "min_score": (0, 100), "buffer_min": (5, 120), "live_per_hour": (1, 60), "ai_every_min": (1, 30), "auto_jump_pct": (20, 300), "must_clip_min": (0, 240), "min_gap_min": (0, 60),
-           "post_min_score": (0, 100), "post_gap_min": (5, 1440), "daily_cap": (1, 50)}
+NUMERIC = {"min_len": (5, 120), "max_len": (10, 180), "max_clips": (1, 20), "min_score": (0, 100), "buffer_min": (5, 120), "live_per_hour": (1, 60), "ai_every_min": (1, 30), "auto_jump_pct": (20, 300), "must_clip_min": (0, 240), "min_gap_min": (0, 60)}
 
 
 def root(cid) -> Path:
@@ -83,7 +85,7 @@ def _clean(data: dict) -> dict:
         if k in NUMERIC:
             lo, hi = NUMERIC[k]
             v = max(lo, min(hi, int(float(v))))
-        elif k in ("auto_watch", "autopost", "ai_only_on_spike", "big_text"):
+        elif k in ("auto_watch", "ai_only_on_spike", "big_text"):
             v = bool(v)
         elif k == "pick_quality":
             v = v if v in ("normal", "strict") else "normal"
@@ -105,20 +107,14 @@ def _clean(data: dict) -> dict:
             v = round(max(0.3, min(3.0, v)), 3)
         elif k == "channels":
             v = {p: str(u).strip()[:300] for p, u in (v.items() if isinstance(v, dict) else []) if p in PLATFORMS and str(u).strip()}
-        elif k == "accounts":
-            v = [str(x) for x in v][:20] if isinstance(v, list) else []
         elif k == "hook_text":
             v = clean_hook(v)
         elif k == "description_text":
             v = clean_description(v)
-        elif k == "rate_per_1k":
-            v = max(0.0, min(1000.0, float(v or 0)))
         elif k == "plan":
             v = v if v in ("free", "pro", "max") else "free"
         elif k == "decide_mode":
             v = v if v in ("both", "either") else "both"
-        elif k == "privacy":
-            v = v if v in ("public", "unlisted", "private") else "public"
         else:
             v = str(v).strip()[:300]
         out[k] = v
