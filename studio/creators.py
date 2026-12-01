@@ -1,6 +1,7 @@
 """Creator workspaces. Each user has their own: users/<user>/creators/<id>/{videos,live,creator.json,log.jsonl}."""
 import copy
 import json
+import math
 import re
 import threading
 import time
@@ -16,8 +17,9 @@ _lock = threading.RLock()
 
 DEFAULTS = {"name": "", "channel": "", "style": "bounce", "layout": "blur", "captions": True, "min_len": 15, "max_len": 60,
             "max_clips": 6, "min_score": 80, "auto_watch": False, "buffer_min": 20, "live_per_hour": 4, "ai_every_min": 3, "ai_only_on_spike": True, "auto_jump_pct": 60,
-            "plan": "free", "decide_mode": "both", "must_clip_min": 0, "min_gap_min": 2,
-            "game": "", "hook_text": "", "description_text": "",
+            "caption_x": None, "caption_y": None, "caption_scale": 1.0,
+            "plan": "free", "decide_mode": "both", "must_clip_min": 0, "min_gap_min": 2, "pick_quality": "normal",
+            "game": "", "hook_text": "", "description_text": "", "big_text": True,
             "trigger_words": "clip that, clip it",
             "autopost": False, "accounts": [], "post_min_score": 75, "post_gap_min": 45, "daily_cap": 6,
             "privacy": "public", "post_footer": "", "rate_per_1k": 0.0, "channels": {}}
@@ -81,8 +83,26 @@ def _clean(data: dict) -> dict:
         if k in NUMERIC:
             lo, hi = NUMERIC[k]
             v = max(lo, min(hi, int(float(v))))
-        elif k in ("auto_watch", "autopost", "ai_only_on_spike"):
+        elif k in ("auto_watch", "autopost", "ai_only_on_spike", "big_text"):
             v = bool(v)
+        elif k == "pick_quality":
+            v = v if v in ("normal", "strict") else "normal"
+        elif k in ("caption_x", "caption_y"):
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                raise ValueError("That place on the video isn't valid.")
+            if not math.isfinite(v) or not 0 <= v <= 1:
+                raise ValueError("That place on the video isn't valid.")
+            v = round(v, 4)
+        elif k == "caption_scale":
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                raise ValueError("That place on the video isn't valid.")
+            if not math.isfinite(v):
+                raise ValueError("That place on the video isn't valid.")
+            v = round(max(0.3, min(3.0, v)), 3)
         elif k == "channels":
             v = {p: str(u).strip()[:300] for p, u in (v.items() if isinstance(v, dict) else []) if p in PLATFORMS and str(u).strip()}
         elif k == "accounts":

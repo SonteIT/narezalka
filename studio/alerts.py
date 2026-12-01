@@ -22,7 +22,7 @@ def send(text: str) -> list:
         try:
             r = httpx.post(s["discord_webhook"], json={"content": text[:1900], "allowed_mentions": {"parse": []}}, timeout=15)
             if r.status_code >= 400:
-                problems.append(f"Discord said {r.status_code}")
+                problems.append(f"Discord ответил {r.status_code}")
         except Exception as e:  # noqa: BLE001
             problems.append(f"Discord: {str(e)[:80]}")
     if s["telegram_token"] and s["telegram_chat"]:
@@ -30,9 +30,9 @@ def send(text: str) -> list:
             r = httpx.post(f"https://api.telegram.org/bot{s['telegram_token']}/sendMessage",
                            json={"chat_id": s["telegram_chat"], "text": text[:3900]}, timeout=15)
             if r.status_code >= 400:
-                problems.append(f"Telegram said {r.status_code}")
+                problems.append(f"Telegram ответил {r.status_code}")
         except Exception:  # noqa: BLE001 - never echo the bot token back in an error
-            problems.append("Telegram: could not connect")
+            problems.append("Telegram: не удалось подключиться")
     return problems
 
 
@@ -46,7 +46,7 @@ def notify(text: str, kind: str = "live", link: str = ""):
     except Exception:  # noqa: BLE001
         pass
     if configured():
-        threading.Thread(target=ctx.bind(send), args=("PeakCut: " + text,), daemon=True).start()
+        threading.Thread(target=ctx.bind(send), args=("narezalka: " + text,), daemon=True).start()
 
 
 def digest_loop(make_summary):

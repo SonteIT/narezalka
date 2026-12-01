@@ -4,7 +4,8 @@ import io, os, shutil, sys, tarfile, tempfile
 from pathlib import Path
 os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-tools-"); os.environ["DATABASE_URL"] = ""
 os.environ.pop("PEAKCUT_MODELS", None)          # this test makes and removes a model: only ever inside its own folder
-os.environ.update(PEAKCUT_AI_PROVIDER="gemini", PEAKCUT_AI_MODELS="gemini-old", PEAKCUT_AI_KEY="test-key-123456")
+os.environ.update(PEAKCUT_AI_PROVIDER="gemini", PEAKCUT_AI_MODELS="gemini-old", PEAKCUT_AI_KEY="test-key-123456",
+                  PEAKCUT_ASR_BACKEND="parakeet")     # these checks are about the English model's download
 sys.path.insert(0, ".")
 from studio import ai, config, fetch_model, safe, tools
 fails = []
@@ -86,10 +87,10 @@ check("a connection that stalls partway fails cleanly, with its reason", "timed 
 check("a stalled download leaves no partial file and frees the lock", (sorted(p.name for p in config.MODELS_DIR.iterdir()), fetch_model.state["doing"], fetch_model._lock.locked()), ([], False, False))
 
 # ---- the AI
-check("an unknown model name", ai.explain("HTTP 404 models/gemini-old is not found for API version v1beta"), lambda s: "gemini-old" in s and "Find models" in s)
-check("a refused key", ai.explain("HTTP 400 API key not valid. Please pass a valid API key."), lambda s: "refused the key" in s)
-check("out of quota", ai.explain("HTTP 429 You exceeded your current quota"), lambda s: "limit" in s)
-check("cannot be reached", ai.explain("[Errno 11001] getaddrinfo failed"), lambda s: "couldn't reach" in s)
+check("an unknown model name", ai.explain("HTTP 404 models/gemini-old is not found for API version v1beta"), lambda s: "gemini-old" in s and "Найти модели" in s)
+check("a refused key", ai.explain("HTTP 400 API key not valid. Please pass a valid API key."), lambda s: "не принял ключ" in s)
+check("out of quota", ai.explain("HTTP 429 You exceeded your current quota"), lambda s: "лимит" in s)
+check("cannot be reached", ai.explain("[Errno 11001] getaddrinfo failed"), lambda s: "не удалось связаться" in s)
 check("anything else is not guessed at", ai.explain("something odd"), "")
 ai.note_problem("HTTP 404 model not found")
 check("the reason is kept for the dashboard, and cleared when the AI answers again", (bool(ai.problem["text"]), (ai.clear_problem(), ai.problem["text"])[1]), (True, ""))

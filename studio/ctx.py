@@ -8,6 +8,8 @@ import collections
 import contextlib
 import contextvars
 
+from . import stop
+
 _uid = contextvars.ContextVar("peakcut_uid", default=None)
 
 
@@ -41,14 +43,18 @@ def as_user(u):
 
 
 def bind(fn):
-    """Wrap fn so it runs as the current user, even on another thread (threads do not inherit this)."""
+    """Wrap fn so it runs as the current user, even on another thread (threads do not inherit this). The same
+    goes for the stop token of the work it belongs to, so a stopped video also stops on its helper threads."""
     u = _uid.get()
+    stop_token = stop.current()
 
     def run(*a, **k):
         token = _uid.set(u)
+        made = stop.set_token(stop_token)
         try:
             return fn(*a, **k)
         finally:
+            stop.reset_token(made)
             _uid.reset(token)
 
     return run

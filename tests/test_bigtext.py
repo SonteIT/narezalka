@@ -32,6 +32,19 @@ with ctx.as_user(u.id):
     check("a video with no text asks the AI for one, as before", jobs.clean_options({}).get("hook_text") is None)
     check("the text given for a video is kept", jobs.clean_options({"hook_text": " SUBSCRIBE "})["hook_text"] == "SUBSCRIBE")
     check("an empty text is kept too, so it can clear a creator's", jobs.clean_options({"hook_text": ""}) == {"hook_text": ""})
+    check("big text is on by default", jobs.clip_hook("AI HOOK", {}) == "AI HOOK")
+    check("switching it off removes the heading", jobs.clip_hook("AI HOOK", {"big_text": False}) == "")
+    check("a typed line still wins when big text is on", jobs.clip_hook("AI HOOK", {"big_text": True, "hook_text": "MINE"}) == "MINE")
+    check("switching it off wins over a typed line", jobs.clip_hook("AI HOOK", {"big_text": False, "hook_text": "MINE"}) == "")
+    check("big text is on or off", jobs.clean_options({"big_text": False})["big_text"] is False)
+    try:
+        jobs.clean_options({"big_text": "yes"})
+        check("nonsense big-text settings are refused", False)
+    except ValueError:
+        check("nonsense big-text settings are refused", True)
+    empty_ass = render.build_ass([], 0, 5, "", "bounce", [], 300, 900)
+    check("no heading is drawn when big text is off",
+          not any(line.startswith("Dialogue:") and ",Hook," in line for line in empty_ass.splitlines()))
 
     plain = jobs.create({"type": "file", "path": "", "name": "v.mp4"}, {}, enqueue=False)
     check("by default there is no custom text", plain["options"]["hook_text"] == "")
@@ -48,6 +61,10 @@ with ctx.as_user(u.id):
     check("...or none, and the AI writes them", cleared["options"]["hook_text"] == "")
     creators.update(c["id"], {"hook_text": ""})
     check("a creator's text can be removed", creators.get(c["id"])["hook_text"] == "")
+    c_off = creators.create({"name": "Quiet", "big_text": False})
+    off_video = jobs.create({"type": "file", "path": "", "name": "v.mp4"}, {}, enqueue=False, creator=c_off["id"])
+    check("a creator can switch big text off for their videos", off_video["options"]["big_text"] is False)
+    check("the creator setting is remembered", creators.get(c_off["id"])["big_text"] is False)
 
 # ---- the description: written once, used for every clip
 NL = chr(10)

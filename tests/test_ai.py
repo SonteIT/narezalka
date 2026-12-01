@@ -30,10 +30,12 @@ class Reply:
 
 CLIP = {"start": 1, "end": 20, "score": 80, "hook": "WOW", "title": "t", "description": "d", "hashtags": ["a"], "reason": "r"}
 seen = []
+timeouts = []
 
 
 def fake_post(url, json=None, headers=None, timeout=None, **_k):  # noqa: A002
     seen.append((url, json, headers or {}))
+    timeouts.append(timeout)
     if url.endswith(":generateContent"):
         return Reply(200, {"candidates": [{"content": {"parts": [{"text": globals()["json_text"]([CLIP])}]}}],
                            "usageMetadata": {"promptTokenCount": 100, "totalTokenCount": 130}})
@@ -58,6 +60,7 @@ ai.httpx.post = fake_post
 def use(provider, base=""):
     config.AI_PROVIDER, config.AI_BASE_URL = provider, base
     seen.clear()
+    timeouts.clear()
 
 
 use("gemini")
@@ -93,6 +96,8 @@ config._kept.clear()
 check("ollama needs no key", ai.ready() and ai.label().startswith("Ollama"))
 out, _s, _w = ai.call("model-a", "hello", brain.SCHEMA)
 check("ollama: no key header is sent", "Authorization" not in seen[0][2] and out == [CLIP])
+check("ollama: a thinking model is asked for low reasoning", seen[1][1].get("reasoning_effort") == "low", str(seen[1][1]))
+check("ollama: one answer may take minutes, not the 3-minute limit", timeouts[-1] == ai.LOCAL_TIMEOUT, str(timeouts))
 use("gemini")
 check("gemini without a key is not ready", not ai.ready())
 os.environ["PEAKCUT_AI_KEY"] = "test-key-123456"
@@ -157,18 +162,20 @@ check("discovered gemini model without responseSchema support succeeds via promp
 def explained(text):
     return ai.explain(ai.AIError(text))
 check("a real unknown model (404) still names the model",
-      "doesn't know the model" in explained("HTTP 404 models/gemini-old is not found for API version v1beta, or is not supported for generateContent"))
+      "не знает модель" in explained("HTTP 404 models/gemini-old is not found for API version v1beta, or is not supported for generateContent"))
 check("a retired or new-user-restricted model (404) says it is retired rather than unknown",
-      "retired" in explained("HTTP 404 This model models/gemini-2.0-flash is no longer available to new users. Please update your code to use a newer model."))
+      "снял" in explained("HTTP 404 This model models/gemini-2.0-flash is no longer available to new users. Please update your code to use a newer model."))
 check("a 400 'API key not found' is a key problem, not an unknown model",
-      "refused the key" in explained('HTTP 400 {"error": {"code": 400, "message": "API key not found. Please pass a valid API key.", "status": "INVALID_ARGUMENT"}}'))
+      "не принял ключ" in explained('HTTP 400 {"error": {"code": 400, "message": "API key not found. Please pass a valid API key.", "status": "INVALID_ARGUMENT"}}'))
 check("a stray 404 inside another error is not an unknown model",
-      "doesn't know" not in explained('HTTP 400 {"error": {"message": "Invalid JSON payload at contents[404]", "status": "INVALID_ARGUMENT"}}'))
+      "не знает" not in explained('HTTP 400 {"error": {"message": "Invalid JSON payload at contents[404]", "status": "INVALID_ARGUMENT"}}'))
 check("a 400 about the request itself is not called an unknown model",
-      "doesn't know" not in explained('HTTP 400 {"error": {"message": "Invalid value at generation_config.response_schema", "status": "INVALID_ARGUMENT"}}'))
+      "не знает" not in explained('HTTP 400 {"error": {"message": "Invalid value at generation_config.response_schema", "status": "INVALID_ARGUMENT"}}'))
 check("a 404 that is not about a model is not called an unknown model",
-      "doesn't know" not in explained('HTTP 404 {"error": {"message": "Method not allowed for this path"}}'))
-check("quota is still quota", "limit" in explained('HTTP 429 {"error": {"status": "RESOURCE_EXHAUSTED"}}'))
+      "не знает" not in explained('HTTP 404 {"error": {"message": "Method not allowed for this path"}}'))
+check("quota is still quota", "лимит" in explained('HTTP 429 {"error": {"status": "RESOURCE_EXHAUSTED"}}'))
+check("a timeout is a slow answer, not a missing service",
+      "слишком долго" in explained("timed out") and "не удалось связаться" not in explained("timed out"))
 ai.httpx.get, ai.httpx.post = real_get, real_post_fn
 
 print("ALL PASSED" if not fails else f"{len(fails)} failed")

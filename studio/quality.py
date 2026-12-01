@@ -18,10 +18,9 @@ video, and clips are then checked against that map.
 from __future__ import annotations
 
 import re
-import subprocess
 from pathlib import Path
 
-from . import config
+from . import config, stop
 
 _FFMPEG = "ffmpeg"
 
@@ -35,13 +34,15 @@ def motion_map(path: str | Path, bucket: float = 2.0) -> list[tuple[float, float
     Motion is the mean luma difference between consecutive frames: near zero for a
     frozen screen, high for anything actually moving."""
     try:
-        proc = subprocess.run(
+        proc = stop.run(
             [_FFMPEG, "-hide_banner", "-loglevel", "error",
              "-i", str(path),
              "-vf", "tblend=all_mode=difference,signalstats,metadata=print:file=-",
              "-an", "-f", "null", "-"],
             capture_output=True, text=True, timeout=900,
         )
+    except stop.Stopped:
+        raise
     except Exception:  # noqa: BLE001 - a missing ffmpeg must not stop a job
         return []
     times: list[float] = []

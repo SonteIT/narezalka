@@ -2,6 +2,7 @@
 directly, with its own empty data folder and the network replaced: nothing outside it is touched."""
 import json
 import os
+import shutil
 import sys
 import tempfile
 
@@ -139,8 +140,19 @@ check("a clip with no title keeps its id", "clip02.mp4" in r.headers.get("conten
 r = c.get(f"/media/{job['id']}/clip01.mp4")
 check("playing a clip in the page is not turned into a download", "content-disposition" not in r.headers, True)
 
+# ---- an optional folder: "Скачать" copies the clip there instead of asking the browser
+folder = Path(tempfile.mkdtemp(prefix="pc-save-"))
+config.DOWNLOAD_DIR = str(folder)
+check("the page is told where clips are saved", c.get("/api/status").json()["download_dir"], str(folder))
+r = c.post("/api/clips/save", json={"clips": [[job["id"], "clip01"]]}, headers=ORIGIN)
+check("a clip is saved into the folder", (r.status_code, (folder / "Kai Gets Locked Up in GTA 6.mp4").is_file()), (200, True))
+r = c.post("/api/clips/save", json={"clips": [[job["id"], "clip01"]]}, headers=ORIGIN)
+check("saving the same title again does not overwrite it", (r.status_code, (folder / "Kai Gets Locked Up in GTA 6 (2).mp4").is_file()), (200, True))
+check("a clip that is not finished is refused", c.post("/api/clips/save", json={"clips": [["nope", "nope"]]}, headers=ORIGIN).status_code, 404)
+config.DOWNLOAD_DIR = ""
+
 print("ALL PASSED" if not fails else f"{len(fails)} failed")
-import shutil  # noqa: E402
+shutil.rmtree(folder, ignore_errors=True)
 db.engine.dispose()
 shutil.rmtree(os.environ["PEAKCUT_DATA"], ignore_errors=True)
 sys.exit(1 if fails else 0)

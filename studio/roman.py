@@ -41,9 +41,20 @@ def needs_roman(text: str) -> bool:
     return bool(DEVANAGARI.search(text) or OTHER_SCRIPT.search(text) or MORE_SCRIPTS.search(text))
 
 
-def drawable(text: str) -> bool:
-    """Can the caption fonts draw this? They have Latin letters (with accents), digits and punctuation only."""
-    return not any(ch.isalpha() and not (ord(ch) < 0x250 or 0x1E00 <= ord(ch) <= 0x1EFF) for ch in text or "")
+CYRILLIC = re.compile(r"[\u0400-\u04FF]")
+
+
+def is_cyrillic(text: str) -> bool:
+    """Is this written in Cyrillic (Russian and the like)?"""
+    return bool(CYRILLIC.search(text or ""))
+
+
+def drawable(text: str, cyrillic: bool = False) -> bool:
+    """Can the caption font in use draw this? The Latin fonts have Latin letters (with accents), digits and
+    punctuation only; pass `cyrillic=True` when the Russian caption font is in use."""
+    return not any(ch.isalpha() and not (ord(ch) < 0x250 or 0x1E00 <= ord(ch) <= 0x1EFF
+                                         or (cyrillic and 0x0400 <= ord(ch) <= 0x04FF))
+                   for ch in text or "")
 
 
 # ---------------------------------------------------------------- Russian-style (Cyrillic), Greek and Korean letters
@@ -235,6 +246,23 @@ def _urdu_word(w: str) -> str:
 
 _HINDI_RUN = r"[ऀ-ॿ]+"
 _URDU_RUN = r"[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]+"
+
+
+def latin_unless_cyrillic(text: str) -> str:
+    """Spell every script in Roman letters except Cyrillic: Russian big text stays as it is, while Hindi and Urdu
+    are spelled out, so the caption font can draw what is left."""
+    out, run = [], ""
+    for ch in text or "":
+        if is_cyrillic(ch) or not needs_roman(ch):
+            if run:
+                out.append(to_roman(run))
+                run = ""
+            out.append(ch)
+        else:
+            run += ch
+    if run:
+        out.append(to_roman(run))
+    return "".join(out)
 
 
 def to_roman(text: str) -> str:

@@ -26,10 +26,11 @@ Only numpy and ffmpeg, which are already here.
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 
 import numpy as np
+
+from . import stop
 
 W, H = 320, 180            # the picture is looked at small: only the lines matter
 MAX_FRAMES = 24            # frames spread through the video
@@ -50,11 +51,13 @@ def _frames(path: str | Path, count: int = MAX_FRAMES) -> np.ndarray:
     try:
         dur = _duration(path)
         rate = max(count / dur, 0.02) if dur > 0 else 0.2
-        proc = subprocess.run(
+        proc = stop.run(
             ["ffmpeg", "-v", "error", "-i", str(path),
              "-vf", f"fps={rate:.4f},scale={W}:{H},format=gray",
              "-frames:v", str(count), "-f", "rawvideo", "-"],
             capture_output=True, timeout=180)
+    except stop.Stopped:
+        raise
     except Exception:  # noqa: BLE001 - no ffmpeg or an unreadable file: no facecam, not a failure
         return np.zeros((0, H, W), dtype=np.uint8)
     raw = proc.stdout or b""
@@ -67,10 +70,12 @@ def _frames(path: str | Path, count: int = MAX_FRAMES) -> np.ndarray:
 
 def _duration(path: str | Path) -> float:
     try:
-        proc = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
-                               "-of", "default=nw=1:nk=1", str(path)],
-                              capture_output=True, text=True, timeout=60)
+        proc = stop.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                         "-of", "default=nw=1:nk=1", str(path)],
+                        capture_output=True, text=True, timeout=60)
         return float((proc.stdout or "").strip() or 0)
+    except stop.Stopped:
+        raise
     except Exception:  # noqa: BLE001
         return 0.0
 
@@ -100,9 +105,9 @@ def _peaks(profile: np.ndarray, limit: int) -> list[tuple[int, float]]:
 
 
 def _size(path: str | Path) -> tuple[int, int]:
-    proc = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
-                           "-show_entries", "stream=width,height", "-of", "default=nw=1", str(path)],
-                          capture_output=True, text=True, timeout=60)
+    proc = stop.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                     "-show_entries", "stream=width,height", "-of", "default=nw=1", str(path)],
+                    capture_output=True, text=True, timeout=60)
     w = h = 0
     for line in (proc.stdout or "").splitlines():
         if "=" not in line:
@@ -201,10 +206,12 @@ def _full_frame(path: str | Path) -> np.ndarray | None:
     if not w or not h:
         return None
     try:
-        raw = subprocess.run(
+        raw = stop.run(
             ["ffmpeg", "-v", "error", "-ss", f"{max(0.0, _duration(path) / 2.0):.1f}", "-i", str(path),
              "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
             capture_output=True, timeout=120).stdout or b""
+    except stop.Stopped:
+        raise
     except Exception:  # noqa: BLE001
         return None
     if len(raw) < w * h:
@@ -284,11 +291,13 @@ def _finish(path: str | Path, found: dict, w: int, h: int, still: np.ndarray) ->
 def _frame_jpeg(path: str | Path, width: int = 768) -> bytes:
     """One frame of the stream, small, as a JPEG: what a model is shown."""
     try:
-        return subprocess.run(
+        return stop.run(
             ["ffmpeg", "-v", "error", "-ss", f"{max(0.0, _duration(path) / 2.0):.1f}", "-i", str(path),
              "-frames:v", "1", "-vf", f"scale={width}:-2", "-pix_fmt", "yuvj420p", "-q:v", "4",
              "-f", "image2pipe", "-vcodec", "mjpeg", "-"],
             capture_output=True, timeout=120).stdout or b""
+    except stop.Stopped:
+        raise
     except Exception:  # noqa: BLE001
         return b""
 
@@ -300,6 +309,8 @@ def _asked(path: str | Path, ask):
         return False, None
     try:
         answer = ask(jpeg) or {}
+    except stop.Stopped:
+        raise
     except Exception:  # noqa: BLE001 - a model that cannot look is not a failure
         return False, None
     return bool(answer.get("looked")), answer.get("box")

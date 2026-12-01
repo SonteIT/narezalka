@@ -4,12 +4,13 @@ import json
 import re
 import subprocess
 import time
+import wave
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 
-from . import config
+from . import config, stop
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -19,9 +20,9 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 # minutes, with a clear message, instead of each one waiting to fail. Then the next link simply tries again.
 YT_PAUSE = 600
 _yt_refused_until = 0.0
-YT_BLOCKED = ("YouTube isn't letting PeakCut download videos right now. Upload the video file instead, or use a "
-              "Twitch or Kick link. An admin can fix this by adding YouTube cookies under Settings, Connected apps. "
-              "YouTube links will be tried again in a few minutes.")
+YT_BLOCKED = ("YouTube сейчас не даёт narezalka скачивать видео. Загрузите видеофайл вместо ссылки или используйте "
+              "ссылку Twitch или Kick. Админ может исправить это, добавив cookies YouTube в Настройках, Подключённые приложения. "
+              "Ссылки YouTube снова попробуют через несколько минут.")
 _BOT_CHECK = re.compile(r"not a bot|confirm you.?re not|sign in to confirm(?! your age)", re.I)
 
 
@@ -80,8 +81,8 @@ def site_allowed(url: str) -> bool:
 
 def run(cmd, cwd=None, timeout=3600):
     try:
-        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", creationflags=NO_WINDOW, timeout=timeout)
+        p = stop.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8",
+                     errors="replace", creationflags=NO_WINDOW, timeout=timeout)
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"{Path(str(cmd[0])).name} took too long and was stopped.")
     if p.returncode != 0:
@@ -103,10 +104,14 @@ def cookie_opts() -> dict:
 
 def _ydl(opts):
     import yt_dlp
+    o = dict(opts or {})
+    hooks = list(o.pop("progress_hooks", []) or [])
+    # a download that belongs to a stopped video is stopped at the next piece it is told about
+    hooks.insert(0, lambda d: stop.check())
     # a channel or playlist link is answered as "a list" straight away, never walked video by video
     return yt_dlp.YoutubeDL({"noplaylist": True, "quiet": True, "no_warnings": True, "logger": _Quiet(),
                              "extract_flat": "in_playlist", "playlistend": 1, "socket_timeout": 20,
-                             "concurrent_fragment_downloads": 4, **cookie_opts(), **opts})
+                             "concurrent_fragment_downloads": 4, "progress_hooks": hooks, **cookie_opts(), **o})
 
 
 def _video_format(height):
@@ -117,7 +122,7 @@ def _biggest(job_dir: Path, stem: str) -> Path:
     files = sorted((p for p in job_dir.glob(stem + ".*") if p.suffix not in (".part", ".ytdl")),
                    key=lambda p: p.stat().st_size, reverse=True)
     if not files:
-        raise RuntimeError("Download finished but no file was produced.")
+        raise RuntimeError("Загрузка завершилась, но файл не появился.")
     return files[0]
 
 
@@ -206,7 +211,7 @@ def preview(url: str) -> dict:
         return _PREVIEWS[url]
     i = info(url)
     if i["kind"] != "video" or not i["title"]:
-        raise ValueError("That link is a channel or playlist, not a single video.")
+        raise ValueError("Эта ссылка — канал или плейлист, а не отдельное видео.")
     thumb = ""
     t = i.get("thumbnail") or ""
     if t.startswith("https://"):
@@ -254,6 +259,7 @@ def save_thumb(job_dir: Path, url: str = "", video: Path = None) -> bool:
 def download_audio(url: str, job_dir: Path, on_progress=None) -> Path:
     """Audio only: a few seconds even for long videos, and all the AI needs to pick clips."""
     def hook(d):
+        stop.check()
         total = d.get("total_bytes") or d.get("total_bytes_estimate")
         if on_progress and d.get("status") == "downloading" and total:
             on_progress(d.get("downloaded_bytes", 0) / total)
@@ -299,13 +305,14 @@ def find_offset(full: np.ndarray, part: np.ndarray, expected: float, search=20.0
     return (a0 + int(np.argmax(corr))) / 16000
 
 
-def probe(path: Path) -> dict:
+def probe(path: Path, audio=True) -> dict:
     out = run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)])
     data = json.loads(out)
     v = next((s for s in data["streams"] if s["codec_type"] == "video"), None)
     if not v:
         raise RuntimeError("This file has no video track.")
-    if not any(s["codec_type"] == "audio" for s in data["streams"]):
+    has_audio = any(s["codec_type"] == "audio" for s in data["streams"])
+    if audio and not has_audio:
         raise RuntimeError("This file has no audio track, so there is nothing to transcribe.")
     w, h = int(v["width"]), int(v["height"])
     if w * h > 3840 * 2160 or w < 16 or h < 16:
@@ -313,7 +320,11 @@ def probe(path: Path) -> dict:
     rot = str((v.get("side_data_list") or [{}])[0].get("rotation", "0"))
     if rot.lstrip("-") in ("90", "270"):
         w, h = h, w
-    return {"width": w, "height": h, "duration": float(data["format"]["duration"])}
+    return {"width": w, "height": h, "duration": float(data["format"]["duration"]), "audio": has_audio}
+
+
+def probe_video(path: Path) -> dict:
+    return probe(path, audio=False)
 
 
 def extract_audio(src: Path, wav: Path):
@@ -321,6 +332,62 @@ def extract_audio(src: Path, wav: Path):
     # -t: never more audio than the longest video allowed, whatever the file claims about itself
     run(["ffmpeg", "-y", "-v", "error", "-i", str(src), "-vn", "-ac", "1", "-ar", "16000", "-t", str(int(config.MAX_VIDEO_HOURS * 3600) + 60),
          "-af", "aresample=async=1:first_pts=0", "-c:a", "pcm_s16le", str(wav)])
+
+
+AUDIO_CHUNK = 60.0
+
+
+def _audio_chunk(src: Path, start: float, duration: float, rate: int = 16000, channels: int = 1):
+    cmd = ["ffmpeg", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{duration:.3f}", "-i", str(src),
+           "-vn", "-ac", str(channels), "-ar", str(rate), "-f", "s16le", "-"]
+    try:
+        p = stop.run(cmd, capture_output=True, creationflags=NO_WINDOW, timeout=max(60, int(duration * 4)))
+    except subprocess.TimeoutExpired:
+        return None
+    return p.stdout if p.returncode == 0 and p.stdout else None
+
+
+def extract_audio_salvage(src: Path, wav: Path, duration: float, rate: int = 16000, channels: int = 1):
+    """Read what can be read of a damaged sound track, with silence where it cannot. Returns (ok, silent_seconds)."""
+    rate = max(1, int(rate))
+    channels = max(1, int(channels))
+    frame = 2 * channels
+    total = max(0, int(round(float(duration) * rate)))
+    data = bytearray()
+    bad = 0.0
+    start = 0.0
+    while start < duration:
+        stop.check()
+        piece = min(AUDIO_CHUNK, duration - start)
+        got = _audio_chunk(src, start, piece, rate, channels)
+        need = int(round(piece * rate)) * frame
+        if got is None:
+            sub = 0.0
+            while sub < piece - 0.01:
+                sub_dur = min(5.0, piece - sub)
+                part = _audio_chunk(src, start + sub, sub_dur, rate, channels)
+                n = int(round(sub_dur * rate)) * frame
+                if part is None:
+                    data.extend(b"\0" * n)
+                    bad += sub_dur
+                else:
+                    data.extend(part[:n].ljust(n, b"\0"))
+                    bad += max(0.0, (n - len(part)) / frame / rate)
+                sub += sub_dur
+        else:
+            data.extend(got[:need].ljust(need, b"\0"))
+            bad += max(0.0, (need - len(got)) / frame / rate)
+        start += piece
+    total *= frame
+    data = bytes(data[:total].ljust(total, b"\0"))
+    if not total or bad >= duration * 0.9:
+        return False, bad
+    with wave.open(str(wav), "wb") as out:
+        out.setnchannels(channels)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(data)
+    return True, bad
 
 
 def load_audio(wav: Path) -> np.ndarray:
@@ -342,6 +409,7 @@ def loudness_per_second(audio: np.ndarray) -> np.ndarray:
         return np.zeros(1, dtype=np.float32)
     out = np.empty(n, dtype=np.float32)
     for a in range(0, n, LOUDNESS_PIECE):
+        stop.check()
         b = min(n, a + LOUDNESS_PIECE)
         x = audio[a * 16000: b * 16000].reshape(b - a, 16000).astype(np.float32) / 32768.0
         out[a:b] = 20 * np.log10(np.sqrt((x ** 2).mean(axis=1) + 1e-10))

@@ -48,9 +48,9 @@ _DUMMY = hash_password(secrets.token_hex(8))  # checked when the email is unknow
 
 def _check_password_rules(password: str):
     if len(password) < 8:
-        raise AuthError("Use a password of at least 8 characters.")
+        raise AuthError("Пароль должен быть не короче 8 символов.")
     if len(password) > 200:
-        raise AuthError("That password is too long.")
+        raise AuthError("Пароль слишком длинный.")
 
 
 # ---------------------------------------------------------------- rate limiting (per address and per email)
@@ -65,7 +65,7 @@ def throttle(key: str, limit: int, window: int):
         while q and q[0] < now - window:
             q.popleft()
         if len(q) >= limit:
-            raise AuthError("Too many attempts. Wait a few minutes and try again.")
+            raise AuthError("Слишком много попыток. Подождите несколько минут и попробуйте снова.")
         q.append(now)
 
 
@@ -121,14 +121,14 @@ def _make_link(uid: str, purpose: str, ttl: int) -> str:
 def _use_link(token: str, purpose: str) -> str:
     """The account a link belongs to. Each link works once and only until it expires."""
     if not token or len(token) > 200:
-        raise AuthError("That link isn't valid.")
+        raise AuthError("Ссылка недействительна.")
     with db.engine.begin() as c:
         row = c.execute(sa.select(db.email_tokens).where(db.email_tokens.c.token_hash == _h(token),
                                                           db.email_tokens.c.purpose == purpose)).first()
         if not row or row.used_at:
-            raise AuthError("That link has already been used or isn't valid. Ask for a new one.")
+            raise AuthError("Ссылка уже использована или недействительна. Запросите новую.")
         if row.expires_at < time.time():
-            raise AuthError("That link has expired. Ask for a new one.")
+            raise AuthError("Срок действия ссылки истёк. Запросите новую.")
         c.execute(db.email_tokens.update().where(db.email_tokens.c.token_hash == row.token_hash).values(used_at=time.time()))
     return row.user_id
 
@@ -136,9 +136,9 @@ def _use_link(token: str, purpose: str) -> str:
 def send_verify(u) -> bool:
     from . import mailer
     link = f"{config.PUBLIC_URL}/auth/verify?t={_make_link(u.id, 'verify', 3 * 86400)}"
-    return mailer.send(u.email, "Confirm your email for PeakCut", "Confirm your email",
-                       "Thanks for joining PeakCut. Confirm this is your email address to start clipping.",
-                       "Confirm my email", link, "The link works for 3 days. If you didn't sign up, you can ignore this email.")
+    return mailer.send(u.email, "Подтвердите почту для narezalka", "Подтвердите почту",
+                       "Спасибо, что выбрали narezalka. Подтвердите адрес почты, чтобы начать клипать.",
+                       "Подтвердить почту", link, "Ссылка действует 3 дня. Если вы не регистрировались, просто проигнорируйте письмо.")
 
 
 def verify_link(token: str) -> str:
@@ -155,9 +155,9 @@ def forgot(email: str):
     if not u or u.disabled:
         return
     link = f"{config.PUBLIC_URL}/reset?t={_make_link(u.id, 'reset', 3600)}"
-    mailer.send(u.email, "Reset your PeakCut password", "Reset your password",
-                "Someone asked to reset the password for this PeakCut account. If that was you, choose a new one below.",
-                "Choose a new password", link, "The link works for one hour. If you didn't ask for this, ignore this email and your password stays the same.")
+    mailer.send(u.email, "Сброс пароля narezalka", "Сброс пароля",
+                "Кто-то запросил сброс пароля для аккаунта narezalka. Если это были вы, выберите новый пароль ниже.",
+                "Выбрать новый пароль", link, "Ссылка действует один час. Если вы не просили сброс, проигнорируйте письмо — пароль останется прежним.")
 
 
 def reset_password(token: str, new: str):
@@ -184,11 +184,11 @@ def user_ids() -> list:
 def _create(email: str, name: str, password_hash=None, google_sub=None):
     email = email.strip().lower()
     if not EMAIL_RE.match(email):
-        raise AuthError("Enter a valid email address.")
+        raise AuthError("Введите корректный адрес почты.")
     uid = "u_" + secrets.token_hex(8)
     with db.engine.begin() as c:
         if c.execute(sa.select(db.users.c.id).where(db.users.c.email == email)).first():
-            raise AuthError("There is already an account with that email. Sign in instead.")
+            raise AuthError("Аккаунт с такой почтой уже есть. Войдите вместо регистрации.")
         first = c.execute(sa.select(sa.func.count()).select_from(db.users)).scalar() == 0
         # Every new account is a normal user. Admins are made by hand on the server: python -m studio.admin grant <email>
         c.execute(db.users.insert().values(id=uid, email=email, name=name.strip()[:120], password_hash=password_hash,
@@ -210,14 +210,14 @@ def login(email: str, password: str):
     with db.engine.connect() as c:
         u = c.execute(sa.select(db.users).where(db.users.c.email == email)).first()
     if u and not u.password_hash and u.google_sub and not u.disabled:
-        raise AuthError("This account uses Google. Choose Continue with Google, or use Forgot password to add a password.")
+        raise AuthError("Этот аккаунт использует Google. Выберите «Продолжить с Google» или «Забыли пароль», чтобы добавить пароль.")
     if not u or not u.password_hash:
         verify_password(password, _DUMMY)            # same timing whether or not the email exists
-        raise AuthError("That email and password don't match.")
+        raise AuthError("Почта и пароль не совпадают.")
     if not verify_password(password, u.password_hash):
-        raise AuthError("That email and password don't match.")
+        raise AuthError("Почта и пароль не совпадают.")
     if u.disabled:
-        raise AuthError("This account has been disabled.")
+        raise AuthError("Этот аккаунт отключён.")
     return get_user(u.id)
 
 
@@ -228,7 +228,7 @@ def change_password(uid: str, current: str, new: str, keep_token: str = ""):
         try:
             login(u.email, current)
         except AuthError:
-            raise AuthError("Your current password is not right.")
+            raise AuthError("Текущий пароль неверен.")
     with db.engine.begin() as c:
         c.execute(db.users.update().where(db.users.c.id == uid).values(password_hash=hash_password(new)))
         # sign out everywhere else, so a stolen session dies with the old password
@@ -393,7 +393,7 @@ def google_finish(code: str, state: str):
     if u:
         forget(u.id)
         if u.disabled:
-            raise AuthError("This account has been disabled.")
+            raise AuthError("Этот аккаунт отключён.")
         mark_verified(u.id)
         save_photo(u.id, pic)
         return get_user(u.id), False, st[1]

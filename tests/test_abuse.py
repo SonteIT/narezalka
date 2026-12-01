@@ -1,4 +1,4 @@
-"""Abuse and limit tests against a throwaway PeakCut server. Usage: test_abuse.py <base url> <project root>"""
+"""Abuse and limit tests against a throwaway narezalka server. Usage: test_abuse.py <base url> <project root>"""
 import sys
 
 import httpx
@@ -156,7 +156,7 @@ codes = [c.put("/api/creators/sync-test", json={"min_score": 50}, headers=ORIGIN
 check("creator edits are throttled", (codes[0], codes[-1]), (200, 429))
 bad_login = [anon.post("/api/auth/login", json={"email": "zed@example.com", "password": "wrong"}, headers=ORIGIN).status_code for _ in range(10)]
 check("password guessing is throttled", bad_login[-1], 400)
-check("...and says so", "Too many" in anon.post("/api/auth/login", json={"email": "zed@example.com", "password": "wrong"}, headers=ORIGIN).text, True)
+check("...and says so", "Слишком много" in anon.post("/api/auth/login", json={"email": "zed@example.com", "password": "wrong"}, headers=ORIGIN).text, True)
 
 print("\n%d failed" % len(fails) if fails else "\nALL PASSED")
 sys.exit(1 if fails else 0)

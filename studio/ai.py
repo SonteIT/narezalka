@@ -29,11 +29,12 @@ PROVIDERS = {
     "groq": ("Groq", "https://api.groq.com/openai/v1", "openai", "https://console.groq.com/keys", "llama-3.3-70b-versatile"),
     "openrouter": ("OpenRouter", "https://openrouter.ai/api/v1", "openai", "https://openrouter.ai/keys", "google/gemini-2.5-flash"),
     "anthropic": ("Claude", "https://api.anthropic.com/v1", "anthropic", "https://console.anthropic.com", ""),
-    "ollama": ("Ollama (on this machine)", "http://127.0.0.1:11434/v1", "openai", "https://ollama.com", "llama3.1"),
-    "custom": ("Custom (OpenAI-compatible)", "", "openai", "", ""),
+    "ollama": ("Ollama (на этом компьютере)", "http://127.0.0.1:11434/v1", "openai", "https://ollama.com", "llama3.1"),
+    "custom": ("Свой (совместимый с OpenAI)", "", "openai", "", ""),
 }
 ALIASES = {"google": "gemini", "grok": "xai", "claude": "anthropic", "local": "ollama"}
 NO_KEY = {"ollama", "custom"}       # a model running on your own machine needs no key
+LOCAL_TIMEOUT = 1200                # a thinking model on this machine can take up to twenty minutes for one answer
 
 # ---------------------------------------------------------------- the settings in use
 _lock = threading.Lock()
@@ -112,14 +113,14 @@ def save(provider_id: str, model_ids, address: str = "", new_key=None) -> dict:
     has it to send back); an empty string removes it."""
     p = ALIASES.get(str(provider_id or "").strip().lower(), str(provider_id or "").strip().lower())
     if p not in PROVIDERS:
-        raise ValueError("Choose one of the AI services in the list.")
+        raise ValueError("Выберите сервис ИИ из списка.")
     if isinstance(model_ids, str):
         model_ids = model_ids.split(",")
     ms = [str(m).strip()[:120] for m in (model_ids or []) if str(m).strip()][:5]
     if not ms:
-        raise ValueError("Enter the model to use.")
+        raise ValueError("Введите модель.")
     if any(not re.fullmatch(r"[\w.\-:/@]+", m) for m in ms):
-        raise ValueError("A model id has letters, digits and . - : / only.")
+        raise ValueError("Идентификатор модели содержит только буквы, цифры и . - : /.")
     address = str(address or "").strip().rstrip("/")[:300]
     if address and not re.fullmatch(r"https?://[^\s]+", address):
         raise ValueError("The address has to start with http:// or https://")
@@ -128,7 +129,7 @@ def save(provider_id: str, model_ids, address: str = "", new_key=None) -> dict:
     old = current()
     k = old["key"] if new_key is None and old["provider"] == p else str(new_key or "").strip()[:400]
     if not k and p not in NO_KEY:
-        raise ValueError("Paste the key for this service.")
+        raise ValueError("Вставьте ключ для этого сервиса.")
     with _lock:
         f = _file()
         tmp = f.with_suffix(".tmp")
@@ -147,11 +148,11 @@ def list_models(provider_id=None, address=None, with_key=None) -> list:
     c = current()
     p = ALIASES.get(str(provider_id or c["provider"]).lower(), str(provider_id or c["provider"]).lower())
     if p not in PROVIDERS:
-        raise ValueError("Choose one of the AI services in the list.")
+        raise ValueError("Выберите сервис ИИ из списка.")
     k = str(with_key or "").strip() or (c["key"] if c["provider"] == p else "")
     base = str(address or "").strip().rstrip("/") or (c["base_url"] if c["provider"] == p else "") or PROVIDERS[p][1]
     if not base:
-        raise ValueError("Enter the service's address first.")
+        raise ValueError("Сначала введите адрес сервиса.")
     how = PROVIDERS[p][2]
     if how == "gemini":
         r = httpx.get(base, params={"pageSize": 200}, headers={"x-goog-api-key": k}, timeout=20)
@@ -180,7 +181,7 @@ def test() -> dict:
     """One tiny request with the settings in use, to prove the key, the address and the model all work."""
     ms = models()
     if not ready():
-        raise ValueError("Save a service, a model and a key first.")
+        raise ValueError("Сначала сохраните сервис, модель и ключ.")
     out, sent, wrote = call(ms[0], 'Answer with a JSON array that holds the single string "ok".', {"type": "ARRAY", "items": {"type": "STRING"}})
     return {"ok": True, "model": ms[0], "tokens": sent + wrote, "answer": str(out)[:80]}
 
@@ -204,18 +205,24 @@ def explain(e) -> str:
     m = re.match(r"HTTP (\d{3})\b", text)
     status = m.group(1) if m else ""
     if status in ("401", "403") or "api key" in low or "api_key" in low or "unauthorized" in low or "permission" in low:
-        return f"{label()} refused the key. Paste a working key under Settings, AI."
+        return f"{label()} не принял ключ. Вставьте рабочий ключ в Настройках, ИИ."
     if "no longer available" in low or "deprecated" in low or "retired" in low or "discontinued" in low:
-        return f"{label()} has retired \"{name}\" (or it isn't available to new keys). Open Settings, AI, press Find models and pick a newer model."
+        return f"{label()} снял модель \"{name}\" (или она недоступна для новых ключей). Откройте Настройки, ИИ, нажмите «Найти модели» и выберите новее."
     # Only a 404 that is about a model says the model is unknown. A 400 like "API key not found" or a stray
     # "404" inside some other message must not be reported as an unknown model.
     if (status == "404" and "model" in low) or (not status and ("404" in text or "not found" in low or "does not exist" in low or "unknown model" in low or "not_found" in low)) \
             or (status and "is not found for api version" in low):
-        return f"{label()} doesn't know the model \"{name}\". Open Settings, AI, press Find models and pick one from the list."
+        return f"{label()} не знает модель \"{name}\". Откройте Настройки, ИИ, нажмите «Найти модели» и выберите из списка."
     if "429" in text or "quota" in low or "rate limit" in low or "exhausted" in low:
-        return f"{label()} says the key has hit its limit or has no credit left. Check the account with {label()}, or try again later."
-    if "connect" in low or "timed out" in low or "timeout" in low or "getaddrinfo" in low or "refused" in low or "nodename" in low or "servname" in low or "nameresolutionerror" in low or "name resolution" in low:
-        return f"PeakCut couldn't reach {label()}. Check the internet connection" + (" and that Ollama is running." if provider() == "ollama" else ".")
+        return f"{label()} сообщает, что у ключа закончился лимит или средства. Проверьте аккаунт {label()} или попробуйте позже."
+    # A timeout is not a connection problem: the service is there, it is just slow. A model on this machine,
+    # especially a thinking one (gpt-oss), can spend minutes on one answer.
+    if "timed out" in low or "timeout" in low:
+        return f"{label()} слишком долго отвечает. " + (
+            "Локальная модель может быть медленной: уменьшите её reasoning effort или дайте больше времени." if provider() == "ollama"
+            else "Попробуйте снова или выберите более быструю модель.")
+    if "connect" in low or "getaddrinfo" in low or "refused" in low or "nodename" in low or "servname" in low or "nameresolutionerror" in low or "name resolution" in low:
+        return f"narezalka не удалось связаться с {label()}. Проверьте интернет" + (" и что Ollama запущена." if provider() == "ollama" else ".")
     return ""
 
 
@@ -465,9 +472,15 @@ def _openai(model, prompt, schema, timeout=None):
     body = {"model": model, "messages": [{"role": "user", "content": _wrapped(prompt, schema)}], "stream": False}
     # Most services accept these two extras; a few models refuse one of them, so they are dropped on a refusal.
     extras = [{"temperature": 0.4, "response_format": {"type": "json_object"}}, {"response_format": {"type": "json_object"}}, {}]
+    if provider() == "ollama":
+        # A thinking model on this machine (gpt-oss and friends) otherwise spends minutes reasoning about one
+        # window. Asking for low effort cuts that a lot. An older Ollama that does not know the setting
+        # refuses it with a 400, and the last try is without it.
+        extras = [{"reasoning_effort": "low", **extra} for extra in extras] + [{}]
     r = None
     for extra in extras:
-        r = httpx.post(f"{base_url()}/chat/completions", json={**body, **extra}, headers=headers, timeout=timeout or 180)
+        r = httpx.post(f"{base_url()}/chat/completions", json={**body, **extra}, headers=headers,
+                       timeout=timeout or (LOCAL_TIMEOUT if provider() == "ollama" else 180))
         if r.status_code not in (400, 422):
             break
     if r.status_code != 200:

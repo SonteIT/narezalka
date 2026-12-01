@@ -52,8 +52,8 @@ def _read_secret(var: str, file_var: str, pattern: str) -> str:
 
 
 # ---------------------------------------------------------------- where things live
-# Everything PeakCut keeps is in one folder. Which one: PEAKCUT_DATA in .env if it is set; otherwise the folder the
-# owner chose in Settings, Storage (kept in storage.json); otherwise "data" inside PeakCut's own folder.
+# Everything narezalka keeps is in one folder. Which one: PEAKCUT_DATA in .env if it is set; otherwise the folder the
+# owner chose in Settings, Storage (kept in storage.json); otherwise "data" inside narezalka's own folder.
 STORAGE_FILE = Path(env("PEAKCUT_STORAGE_FILE") or ROOT / "storage.json")
 
 
@@ -65,7 +65,7 @@ def _move_folder(old: Path, new: Path) -> bool:
         return True
     items = list(old.iterdir())
     if items:
-        print(f"\n  Moving PeakCut's folder to {new} ({len(items)} things). This is done once and can take a while...", flush=True)
+        print(f"\n  Moving narezalka's folder to {new} ({len(items)} things). This is done once and can take a while...", flush=True)
     done = True
     for item in items:
         target = new / item.name
@@ -107,9 +107,9 @@ def _data_folder():
     try:
         new.mkdir(parents=True, exist_ok=True)
     except OSError:
-        raise SystemExit(f"\n  PeakCut's folder is set to {new}, and that can't be reached right now.\n"
-                         f"  Connect that drive and start PeakCut again, or delete {STORAGE_FILE} to go back to the\n"
-                         f"  folder inside PeakCut (your videos and clips stay where they are).\n")
+        raise SystemExit(f"\n  narezalka's folder is set to {new}, and that can't be reached right now.\n"
+                         f"  Connect that drive and start narezalka again, or delete {STORAGE_FILE} to go back to the\n"
+                         f"  folder inside narezalka (your videos and clips stay where they are).\n")
     if chosen.get("move_from"):
         if _move_folder(Path(chosen["move_from"]), new):
             STORAGE_FILE.write_text(json.dumps({"path": str(new)}, indent=1), encoding="utf-8")
@@ -130,6 +130,24 @@ YT_COOKIES = Path(env("PEAKCUT_YT_COOKIES") or DATA_DIR / "youtube-cookies.txt")
 # the compact model for processors; a machine with a graphics card sets PEAKCUT_ASR_MODEL to the full-precision one
 ASR_MODEL_NAME = env("PEAKCUT_ASR_MODEL", "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8")
 ASR_MODEL_DIR = MODELS_DIR / ASR_MODEL_NAME
+# Speech to text can be English-only (Parakeet: the default) or multilingual (Whisper): PEAKCUT_ASR_BACKEND is
+# "auto", "parakeet" or "whisper". On "auto" Whisper is used when the captions are in a language other than English,
+# because Parakeet only hears English. PEAKCUT_WHISPER_MODEL is the Whisper size (tiny, base, small, medium,
+# large-v2, large-v3); PEAKCUT_ASR_LANG is the language spoken, when it should not be detected (for example "ru").
+ASR_BACKEND = (env("PEAKCUT_ASR_BACKEND", "auto").strip().lower() or "auto")
+ASR_LANG = env("PEAKCUT_ASR_LANG", "").strip().lower()
+WHISPER_MODEL = (env("PEAKCUT_WHISPER_MODEL", "small").strip().lower() or "small")
+if WHISPER_MODEL not in ("tiny", "base", "small", "medium", "large-v2", "large-v3"):
+    WHISPER_MODEL = "small"
+WHISPER_MODEL_NAME = f"faster-whisper-{WHISPER_MODEL}"
+WHISPER_MODEL_DIR = MODELS_DIR / WHISPER_MODEL_NAME
+
+
+def asr_backend() -> str:
+    """Which speech model this server uses: "parakeet" (English only) or "whisper" (multilingual)."""
+    if ASR_BACKEND in ("parakeet", "whisper"):
+        return ASR_BACKEND
+    return "parakeet" if CAPTION_LANG == "en" else "whisper"
 DATABASE_URL = env("DATABASE_URL") or f"sqlite:///{(DATA_DIR / 'peakcut.db').as_posix()}"
 # Commercials and "be right back" screens are stitched into streams. A clip taken from one is worthless, so those
 # seconds can be found and left out. It is off by default: it reads the whole video once, which is not free, and
@@ -138,6 +156,10 @@ DATABASE_URL = env("DATABASE_URL") or f"sqlite:///{(DATA_DIR / 'peakcut.db').as_
 SKIP_STATIC = env("PEAKCUT_SKIP_STATIC", "0") == "1"
 STATIC_THRESHOLD = float(env("PEAKCUT_STATIC_THRESHOLD", "0.4"))
 STATIC_MIN_SECONDS = float(env("PEAKCUT_STATIC_MIN_SECONDS", "6"))
+# Reading the movement of the picture once (ffmpeg) helps tell a real action peak from a loud but empty moment.
+# It is on for the ordinary highlight job; PEAKCUT_SMART_PICKS=0 turns it off, and very long videos skip it.
+SMART_PICKS = env("PEAKCUT_SMART_PICKS", "1") != "0"
+SMART_PICKS_MAX_MIN = float(env("PEAKCUT_SMART_PICKS_MAX_MIN", "45"))
 # How long one AI answer may take on a live stream. It is short on purpose: while the AI thinks, the
 # recording carries on, so a slow answer costs a check, not the stream.
 LIVE_AI_TIMEOUT = float(env("PEAKCUT_LIVE_AI_TIMEOUT", "45"))
@@ -155,20 +177,20 @@ def user_dir(uid: str) -> Path:
 # ---------------------------------------------------------------- the site
 HOST = env("PEAKCUT_HOST", "127.0.0.1")
 PORT = int(env("PEAKCUT_PORT") or "8765")
-PUBLIC_URL = (env("PEAKCUT_PUBLIC_URL") or f"http://127.0.0.1:{PORT}").rstrip("/")   # e.g. https://peakcut.com
+PUBLIC_URL = (env("PEAKCUT_PUBLIC_URL") or f"http://127.0.0.1:{PORT}").rstrip("/")   # e.g. https://narezalka.example.com
 HTTPS = PUBLIC_URL.startswith("https://")
 SESSION_DAYS = int(env("PEAKCUT_SESSION_DAYS", "30"))
-# Accounts are off by default: PeakCut opens straight into the dashboard, with no sign-in, which is what you want
+# Accounts are off by default: narezalka opens straight into the dashboard, with no sign-in, which is what you want
 # on your own computer. On a server that other people can reach, set PEAKCUT_ACCOUNTS=1: everyone then signs up
 # and signs in, and each person only sees their own videos.
 ACCOUNTS = env("PEAKCUT_ACCOUNTS", "0") == "1"
 # The two buttons along the top of the dashboard: the project's code, and where to follow its maker (feedback goes
 # there too). Set either to an empty value to hide that button, or point them at your own pages in a fork.
-REPO_URL = env("PEAKCUT_REPO_URL", "https://github.com/haziqahmedqasmi/peakcut").strip()
-FOLLOW_URL = env("PEAKCUT_FOLLOW_URL", "https://www.instagram.com/haziq.builds/").strip()
+REPO_URL = env("PEAKCUT_REPO_URL", "").strip()
+FOLLOW_URL = env("PEAKCUT_FOLLOW_URL", "").strip()
 
 # ---------------------------------------------------------------- limits (per user, and for the whole server)
-# Your own PeakCut has no limits unless you set them: 0 (the default) means "none" for every limit below. The
+# Your own narezalka has no limits unless you set them: 0 (the default) means "none" for every limit below. The
 # machine still protects itself: new work waits while the processor, memory or disk are nearly full (load.py).
 _NONE = 10 ** 7                      # what "no limit" becomes: far beyond anything real, and still a plain number
 
@@ -184,13 +206,23 @@ MAX_UPLOAD_MB = int(_limit("PEAKCUT_MAX_UPLOAD_MB"))              # the largest 
 UPLOAD_PART_MB = max(5, int(env("PEAKCUT_UPLOAD_PART_MB", "40")))
 # The most videos that may ever run at once. How many actually run is decided by how busy the machine is (load.py).
 JOB_WORKERS = int(env("PEAKCUT_JOB_WORKERS") or max(2, os.cpu_count() or 4))
-MAX_ACTIVE_JOBS_PER_USER = int(_limit("PEAKCUT_MAX_JOBS_PER_USER", "5"))    # videos sent and worked on at once
+MAX_ACTIVE_JOBS_PER_USER = int(_limit("PEAKCUT_MAX_JOBS_PER_USER", "20"))   # videos sent and worked on at once
 MAX_LIVE_TOTAL = int(env("PEAKCUT_MAX_LIVE") or max(4, 2 * (os.cpu_count() or 4)))   # ceiling; real load decides below it
 MAX_LIVE_PER_USER = int(_limit("PEAKCUT_MAX_LIVE_PER_USER"))     # streams one person records at once
 MAX_VIDEO_HOURS = _limit("PEAKCUT_MAX_VIDEO_HOURS")              # longest video (or chosen part of one) that is processed
 MAX_LIVE_HOURS = _limit("PEAKCUT_MAX_LIVE_HOURS")                # a recording stops by itself after this long
 MAX_USER_GB = _limit("PEAKCUT_MAX_USER_GB")                      # disk space one account may fill
 MAX_CREATORS = int(_limit("PEAKCUT_MAX_CREATORS"))               # creators one account may add
+MAX_BAIT_MB = int(_limit("PEAKCUT_MAX_BAIT_MB", "100"))          # the video shown under a clip
+MAX_BAIT_SEC = float(env("PEAKCUT_MAX_BAIT_SEC", "600"))
+MAX_BAITS = int(_limit("PEAKCUT_MAX_BAITS", "50"))
+OVERLAY_MAX_MB = max(1, int(env("PEAKCUT_OVERLAY_MAX_MB", "15")))   # a picture laid over every clip
+INSERT_MAX_MB = max(1, int(env("PEAKCUT_INSERT_MAX_MB", "100")))    # the short video played every minute
+# Optional: with sign-in off, "Скачать" copies finished clips into this folder instead of the browser's downloads.
+# Empty (the default) keeps the ordinary browser download. It is never used when accounts are on.
+DOWNLOAD_DIR = env("PEAKCUT_DOWNLOAD_DIR", "").strip()
+INSERT_EVERY = max(10, int(env("PEAKCUT_INSERT_EVERY", "60")))
+PART_OVERLAP_SEC = max(0.0, float(env("PEAKCUT_PART_OVERLAP_SEC", "5")))
 ALLOWED_SITES = tuple(s.strip().lower() for s in env(
     "PEAKCUT_ALLOWED_SITES", "youtube.com,youtu.be,twitch.tv,kick.com").split(",") if s.strip())
 
@@ -199,6 +231,12 @@ ALLOWED_SITES = tuple(s.strip().lower() for s in env(
 AI_PROVIDER = env("PEAKCUT_AI_PROVIDER", "gemini").strip().lower()            # gemini, openai, xai, groq, openrouter, anthropic, ollama, custom
 AI_MODELS = [m.strip() for m in env("PEAKCUT_AI_MODELS", "").split(",") if m.strip()]   # tried in this order
 AI_BASE_URL = env("PEAKCUT_AI_BASE_URL", "").rstrip("/")                      # only for "custom", or to override a provider's address
+
+# ---------------------------------------------------------------- captions
+# The language the burned-in subtitles are written in: "en" (default) or "ru". English keeps what was said,
+# spells Hindi and Urdu in Roman letters and translates every other language into English. "ru" keeps Russian
+# speech as it is and translates everything else into Russian; it uses the Cyrillic caption font in studio/fonts.
+CAPTION_LANG = (env("PEAKCUT_CAPTION_LANG", "en").strip().lower() or "en").replace("_", "-").split("-")[0]
 
 
 def ai_key() -> str:
@@ -216,7 +254,7 @@ SMTP_PORT = int(env("PEAKCUT_SMTP_PORT", "587"))
 SMTP_USER = env("PEAKCUT_SMTP_USER", "")
 MAIL_FROM = env("PEAKCUT_MAIL_FROM", "")
 CONTACT_EMAIL = env("PEAKCUT_CONTACT_EMAIL", "")
-LEGAL_NAME = env("PEAKCUT_LEGAL_NAME", "")            # the business that runs PeakCut, for the legal pages
+LEGAL_NAME = env("PEAKCUT_LEGAL_NAME", "")            # the business that runs narezalka, for the legal pages
 LEGAL_COUNTRY = env("PEAKCUT_LEGAL_COUNTRY", "")      # whose law applies, for the terms
 # Set to 1 on a public site with email set up: password sign-ups must then confirm their address before clipping.
 VERIFY_EMAIL = env("PEAKCUT_VERIFY_EMAIL", "0") == "1"

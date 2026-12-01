@@ -1,4 +1,4 @@
-"""Permission tests against a throwaway PeakCut server. Usage: test_permissions.py <base url> <project root> <python exe>"""
+"""Permission tests against a throwaway narezalka server. Usage: test_permissions.py <base url> <project root> <python exe>"""
 import os
 import subprocess
 import sys

@@ -1,8 +1,8 @@
 """Deleting things for good: one clip, a creator with everything under it, or a whole account.
 
-Nothing here can be undone, so every caller asks the person first. Work in progress is never pulled out from under
-itself: a video still being made, or a stream still being recorded, has to finish or be stopped first."""
-import shutil
+Nothing here can be undone, so every caller asks the person first. A video still being made is either left alone
+or, when the caller says so, stopped at once and deleted with everything else. A stream still being recorded has to
+be stopped from its own recording page first."""
 import time
 import zipfile
 from pathlib import Path
@@ -11,7 +11,7 @@ from . import auth, config, creators, ctx, db, jobs, live, usage
 
 
 class Busy(Exception):
-    """Something is still being worked on."""
+    """Что-то ещё обрабатывается."""
 
 
 def _busy(job) -> bool:
@@ -28,7 +28,7 @@ def delete_clip(jid: str, cid: str) -> bool:
     if not clip:
         return False
     if clip.get("status") in ("queued", "rendering"):
-        raise Busy("This clip is still being made. Wait for it to finish first.")
+        raise Busy("Клип ещё создаётся. Сначала дождитесь окончания.")
     job["clips"] = [c for c in job["clips"] if c["id"] != cid]
     jobs.save(job)
     d = Path(job["dir"])
@@ -38,6 +38,7 @@ def delete_clip(jid: str, cid: str) -> bool:
     for stem in {cid, Path(str(clip.get("file") or cid)).stem}:     # the captions and the notes kept beside the clip
         for ext in ("ass", "json"):
             (d / "clips" / f"{stem}.{ext}").unlink(missing_ok=True)
+    (d / "clips" / f"{cid}.edit.mp4").unlink(missing_ok=True)          # a prepared piece from the cut/sound editor
     src = clip.get("src")
     if src:                                        # the piece of video fetched or recorded just for this clip
         p = Path(src)
@@ -51,15 +52,16 @@ def delete_clip(jid: str, cid: str) -> bool:
     return True
 
 
-def delete_many(job_ids: list, clip_ids: list) -> dict:
-    """Delete several videos and clips in one go. What is still being worked on is left alone and counted."""
+def delete_many(job_ids: list, clip_ids: list, cancel: bool = False) -> dict:
+    """Delete several videos and clips in one go. What is still being worked on is left alone and counted,
+    unless `cancel` is set: then those videos are stopped where they are and deleted straight away."""
     out = {"videos": 0, "clips": 0, "skipped": 0}
     whole = set()
     for jid in dict.fromkeys(job_ids):
         job = jobs.get(jid)
         if not job:
             continue
-        if _busy(job):
+        if _busy(job) and not cancel:
             out["skipped"] += 1
             continue
         if jobs.delete(jid):
@@ -96,7 +98,7 @@ def zip_clips(clip_ids: list, limit_gb: float = 4.0) -> Path:
             continue
         total += f.stat().st_size
         if total > limit_gb * 1e9:
-            raise ValueError(f"That is more than {limit_gb:g} GB of clips. Download them in smaller groups.")
+            raise ValueError(f"Это больше {limit_gb:g} ГБ клипов. Скачивайте их меньшими группами.")
         base = clip_title_name(clip, cid)
         name, n = f"{base}.mp4", 2
         while name.lower() in seen:
@@ -104,7 +106,7 @@ def zip_clips(clip_ids: list, limit_gb: float = 4.0) -> Path:
         seen.add(name.lower())
         files.append((f, name))
     if not files:
-        raise ValueError("None of those clips are ready to download.")
+        raise ValueError("Ни один из этих клипов ещё не готов к скачиванию.")
     tmp = config.user_dir(ctx.uid()) / "tmp"
     tmp.mkdir(parents=True, exist_ok=True)
     for old in tmp.glob("clips-*.zip"):                       # leftovers from downloads that were abandoned
@@ -118,41 +120,45 @@ def zip_clips(clip_ids: list, limit_gb: float = 4.0) -> Path:
 
 
 # ---------------------------------------------------------------- creators
-def delete_creator(cid: str) -> dict:
-    """Remove a creator, their settings and folder, and every video and clip filed under them."""
+def delete_creator(cid: str, cancel: bool = False) -> dict:
+    """Remove a creator, their settings and folder, and every video and clip filed under them. With `cancel`,
+    videos that are still being made are stopped instead of being left in the way."""
     c = creators.get(cid)
     if not c:
         return {"ok": False}
     if live.active_for(cid):
-        raise Busy("This creator is being recorded. Stop the recording first.")
+        raise Busy("Запись этого автора идёт. Сначала остановите запись.")
     mine = [j for j in jobs.list_jobs() if j.get("creator") == cid]
-    if any(_busy(j) for j in mine):
-        raise Busy("One of this creator's videos is still being made. Wait for it to finish first.")
+    busy = any(_busy(j) for j in mine)
+    if busy and not cancel:
+        raise Busy("Одно из видео этого автора ещё создаётся. Сначала дождитесь окончания.")
     for j in mine:
         jobs.delete(j["id"])
     with creators._lock:
         creators._mine().pop(cid, None)
-    shutil.rmtree(creators.root(cid), ignore_errors=True)
+    jobs.remove_folder(creators.root(cid), defer=busy)
     ctx.bump()
     return {"ok": True, "videos": len(mine)}
 
 
 # ---------------------------------------------------------------- the whole account
-def delete_account(uid: str) -> dict:
+def delete_account(uid: str, cancel: bool = False) -> dict:
     """Remove an account and everything it owns: recordings, videos, clips, creators, connected accounts and
-    history. Sign-in is removed too."""
+    history. Sign-in is removed too. With `cancel`, videos still being made are stopped instead of being left
+    in the way."""
     u = auth.get_user(uid)
     if not u:
         return {"ok": False}
     if u.is_admin:
-        raise Busy("Admin accounts can't be deleted. Make it a normal account first.")
+        raise Busy("Админские аккаунты нельзя удалить. Сначала сделайте аккаунт обычным.")
     with ctx.as_user(uid):
         for s in list(live.SESSIONS.values()):
             if s.job.get("user") == uid and not s.finished:
-                raise Busy("A stream is still being recorded. Stop the recording first.")
+                raise Busy("Эфир ещё записывается. Сначала остановите запись.")
         mine = jobs.list_jobs()
-        if any(_busy(j) for j in mine):
-            raise Busy("A video is still being made. Wait for it to finish, then delete the account.")
+        busy = any(_busy(j) for j in mine)
+        if busy and not cancel:
+            raise Busy("Видео ещё создаётся. Дождитесь окончания, затем удалите аккаунт.")
         for j in mine:
             jobs.delete(j["id"])
     with db.engine.begin() as c:
@@ -170,5 +176,5 @@ def delete_account(uid: str) -> dict:
     from . import posting
     posting.forget(uid)                            # scheduled posts must not outlive the account that owns them
     usage.forget(uid)
-    shutil.rmtree(config.user_dir(uid), ignore_errors=True)
+    jobs.remove_folder(config.user_dir(uid), defer=busy)
     return {"ok": True}

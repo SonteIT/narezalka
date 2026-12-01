@@ -1,8 +1,10 @@
-"""Speech to text with word timestamps, using Parakeet 0.6b through sherpa-onnx.
+"""Speech to text with word timestamps. English uses Parakeet 0.6b through sherpa-onnx; other languages (and any
+server asked for them) use Whisper through faster-whisper, which hears many languages and gives word timings too.
 
 It runs in one of two places. On this machine's processors (the default), or, when PEAKCUT_ASR_URL is set, on a
 separate machine with a graphics card (studio/asr_worker.py), which does the same work many times faster. If that
-machine cannot be reached, the pieces are done here instead, so transcription never stops because of it."""
+machine cannot be reached, the pieces are done here instead, so transcription never stops because of it. The separate
+machine only speaks Parakeet, so Whisper always runs here."""
 import os
 import queue
 import threading
@@ -10,17 +12,22 @@ import time
 
 import numpy as np
 
-from . import config
+from . import config, stop
+
+# The speech model: "parakeet" (English only, the default) or "whisper" (multilingual). Chosen in config.py.
+WHISPER = config.asr_backend() == "whisper"
 
 _lock = threading.Lock()
 
 # Several copies of the speech model, each on a few cores, instead of one copy on all of them: one copy cannot keep
 # a big machine busy, and several videos transcribing at once would queue behind each other inside it. On a small
-# machine (under 8 cores) this is still a single copy, as before.
+# machine (under 8 cores) this is still a single copy, as before. Whisper already uses every thread it is given and
+# is much bigger, so it keeps one copy unless told otherwise.
 _CPUS = os.cpu_count() or 4
 PROVIDER = os.environ.get("PEAKCUT_ASR_PROVIDER", "cpu").strip().lower() or "cpu"      # "cuda" on a graphics card
 THREADS = int(os.environ.get("PEAKCUT_ASR_THREADS") or (4 if _CPUS >= 8 else max(2, _CPUS - 2)))
 COPIES = int(os.environ.get("PEAKCUT_ASR_COPIES") or (1 if PROVIDER != "cpu" else max(1, _CPUS // THREADS) if _CPUS >= 8 else 1))
+W_COPIES = max(1, int(os.environ.get("PEAKCUT_ASR_COPIES") or 1))
 _free: "queue.LifoQueue" = queue.LifoQueue()
 _made = 0
 
@@ -64,10 +71,10 @@ def _sherpa():
 
 
 def _load_sherpa():
-    """On Windows a file whose full path is over 260 characters cannot be loaded, which happens when PeakCut sits in a
+    """On Windows a file whose full path is over 260 characters cannot be loaded, which happens when narezalka sits in a
     deep folder ("DLL load failed ... The filename or extension is too long"). Then the library is loaded through
     the folder's short name (C:\\Users\\...\\SITE-P~1), which points at the same files, or else from a copy of it
-    in a short folder (AppData\\Local\\PeakCut\\lib), made once."""
+    in a short folder (AppData\\Local\\narezalka\\lib), made once."""
     import sys
     try:
         import sherpa_onnx
@@ -108,7 +115,7 @@ def _load_sherpa():
         if mod:
             return mod
     # A copy of the library in a short folder. Same version check each start, so an update replaces it.
-    base = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "PeakCut" / "lib"
+    base = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "narezalka" / "lib"
     stamp = base / "sherpa_onnx.from"
     want = f"{pkg}|{(pkg / '__init__.py').stat().st_mtime_ns}"
     try:
@@ -121,11 +128,13 @@ def _load_sherpa():
             return mod
     except OSError:
         pass
-    raise RuntimeError("PeakCut is in a folder too deep for Windows to load the speech model from. Move the PeakCut "
+    raise RuntimeError("narezalka is in a folder too deep for Windows to load the speech model from. Move the narezalka "
                        "folder somewhere short, like C:\\peakcut, and start it again.") from first
 
 
 def _new():
+    if WHISPER:
+        return _new_whisper()
     sherpa_onnx = _sherpa()
     from . import fetch_model
     fetch_model.ensure()             # downloaded here, once, if it was never fetched
@@ -142,6 +151,24 @@ def _new():
     )
 
 
+def _new_whisper():
+    """Whisper (many languages) through faster-whisper. int8 on processors, half precision on a graphics card."""
+    from . import fetch_model
+    fetch_model.ensure()             # downloaded here, once, if it was never fetched
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError as e:
+        raise RuntimeError("Whisper needs the faster-whisper package: run pip install faster-whisper, then start "
+                           "narezalka again.") from e
+    card = PROVIDER != "cpu"
+    return WhisperModel(str(config.WHISPER_MODEL_DIR), device="cuda" if card else "cpu",
+                        compute_type="float16" if card else "int8", cpu_threads=THREADS, num_workers=1)
+
+
+def _copies() -> int:
+    return W_COPIES if WHISPER else COPIES
+
+
 def _take():
     """A free copy of the model: one that is idle, a new one while there is room for more, else wait for one."""
     global _made
@@ -150,7 +177,7 @@ def _take():
     except queue.Empty:
         pass
     with _lock:
-        make = _made < COPIES
+        make = _made < _copies()
         if make:
             _made += 1
     if make:
@@ -171,7 +198,7 @@ def _take_now():
     except queue.Empty:
         pass
     with _lock:
-        make = _made < COPIES
+        make = _made < _copies()
         if make:
             _made += 1
     if not make:
@@ -241,7 +268,10 @@ def _words(tokens, timestamps, a: int, b: int) -> list:
 
 
 def decode_pieces(pieces: list, rec=None) -> list:
-    """[(tokens, timestamps), ...] for float32 pieces of audio, done on this machine with one copy of the model."""
+    """[(tokens, timestamps), ...] for float32 pieces of audio, done on this machine with one copy of the model.
+    Parakeet only: the graphics-card machine speaks it, not Whisper."""
+    if WHISPER:
+        raise RuntimeError("Whisper has no tokens to send between machines; it runs on the main server's own processors.")
     streams = []
     rec = rec or _take()       # held only for these pieces, so videos transcribing at once take turns fairly
     try:
@@ -255,8 +285,22 @@ def decode_pieces(pieces: list, rec=None) -> list:
     return [(list(st.result.tokens), [float(t) for t in st.result.timestamps]) for st in streams]
 
 
+def _whisper_words(rec, seg) -> list:
+    """One piece of audio through Whisper: [{'w', 's', 'e'}, ...] with its own word timings. The language is the one
+    spoken (PEAKCUT_ASR_LANG when set, otherwise detected per piece)."""
+    segments, _info = rec.transcribe(seg, language=config.ASR_LANG or None, word_timestamps=True, beam_size=1,
+                                     vad_filter=False, condition_on_previous_text=False)
+    out = []
+    for s in segments:
+        for w in s.words or []:
+            text = (w.word or "").strip()
+            if text:
+                out.append({"w": text, "s": float(w.start), "e": float(w.end)})
+    return out
+
+
 def _remote_ok() -> bool:
-    return bool(REMOTE) and time.time() >= _remote_down_until
+    return bool(REMOTE) and not WHISPER and time.time() >= _remote_down_until
 
 
 def _decode_remote(pieces: list) -> list:
@@ -277,6 +321,7 @@ def transcribe(audio: np.ndarray, on_progress=None) -> list:
     """Returns [{'w': word, 's': start_sec, 'e': end_sec}, ...] for the whole audio.
     Speech is cut at quiet moments into 12-24 s pieces; silent pieces are skipped."""
     global _remote_down_until
+    stop.check()
     words = []
     todo = []
     for a, b in _chunks(audio):
@@ -291,7 +336,23 @@ def transcribe(audio: np.ndarray, on_progress=None) -> list:
 
     def decode(group):
         global _remote_down_until
+        stop.check()
         segs = [seg for _, _, seg in group]
+        if WHISPER:
+            rec = _take()                    # Whisper keeps one copy; the pieces wait for it in order
+            try:
+                heard = []
+                for seg in segs:
+                    stop.check()
+                    heard.append(_whisper_words(rec, seg))
+            finally:
+                _free.put(rec)
+            out = [[dict(w, s=round(w["s"] + a / 16000.0, 2), e=round(w["e"] + a / 16000.0, 2)) for w in ws]
+                   for (a, _b, _s), ws in zip(group, heard)]
+            done[0] += 1
+            if on_progress:
+                on_progress(done[0] / len(groups))
+            return out
         got = None
         while got is None:
             # whichever is free first: a place on the card's machine, or a copy of the model on this one
@@ -311,6 +372,7 @@ def transcribe(audio: np.ndarray, on_progress=None) -> list:
                 step = max(1, BATCH)
                 try:
                     for i in range(0, len(segs), step):
+                        stop.check()
                         got += decode_pieces(segs[i:i + step], rec)
                         rec = None if i + step >= len(segs) else _take()
                 except Exception:
@@ -326,7 +388,7 @@ def transcribe(audio: np.ndarray, on_progress=None) -> list:
 
     # Pieces are independent, so they go to every copy of the model that is free: a video alone on the server
     # uses all of it, and several videos share it piece by piece. The words come back in order.
-    workers = REMOTE_PARALLEL if remote else COPIES
+    workers = 1 if WHISPER else REMOTE_PARALLEL if remote else COPIES
     if workers > 1 and len(groups) > 1:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(min(workers, len(groups)), thread_name_prefix="asr") as ex:

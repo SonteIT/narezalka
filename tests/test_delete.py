@@ -38,6 +38,12 @@ with ctx.as_user(a.id):
     r = account.delete_many([j1["id"], j3["id"]], [(j2["id"], "clip01"), (j1["id"], "clip02")])
     check("bulk delete removes videos and clips, leaves work in progress alone", r == {"videos": 1, "clips": 1, "skipped": 1}, str(r))
     check("the deleted video's folder is gone", not Path(j1["dir"]).exists())
+    j4 = video(status="running")
+    r = account.delete_many([j4["id"]], [], cancel=True)
+    check("a video still being made is stopped and deleted straight away", r == {"videos": 1, "clips": 0, "skipped": 0} and not jobs.get(j4["id"]) and not Path(j4["dir"]).exists(), str(r))
+    j5 = video(status="running")
+    check("a video still being made can be stopped and kept", jobs.cancel(j5["id"]) and jobs.get(j5["id"])["status"] == "cancelled")
+    jobs.delete(j5["id"])
 with ctx.as_user(b.id):
     check("someone else cannot delete my clip", not account.delete_clip(j2["id"], "clip02"))
     try:

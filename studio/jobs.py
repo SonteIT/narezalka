@@ -4,6 +4,7 @@ import json
 import os
 import math
 import queue
+import random
 import shutil
 import threading
 import time
@@ -11,7 +12,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from . import brain, config, creators, ctx, facecam, games, hashtags, load, media, quality, render, roman, safe, transcribe, usage
+from . import baits, brain, config, creators, ctx, facecam, games, hashtags, load, media, quality, render, roman, safe, stop, transcribe, usage
 
 class _FairQueue:
     """Whose video is next. Each person has their own line and the lines take turns, so someone who adds ten
@@ -105,28 +106,64 @@ _live_q: "queue.Queue" = queue.Queue()   # live clips never wait behind a long v
 _jobs: dict = {}
 _by_user: dict = {}                       # user -> {job id: job}: listing one person's videos never scans everyone's
 _lock = threading.RLock()
+_tokens: dict = {}                        # job id -> the token that stops it, while it is being worked on
+_active: dict = {}                        # job id -> how many workers are on it right now
+_executors: dict = {}                     # job id -> the thread pools it made, closed when it stops
+_trash: list = []                         # folders to remove once nothing is using them any more
 on_clip_ready: list = []   # callbacks (job, clip), run once when a clip first finishes
 
 DEFAULTS = {"max_clips": 6, "min_len": 15, "max_len": 60, "style": "bounce", "layout": "blur", "quality": 720,
-            "range_start": None, "range_end": None, "captions": True, "hook_text": "", "description_text": ""}
+            "range_start": None, "range_end": None, "captions": True, "hook_text": "", "description_text": "",
+            "big_text": True, "pick_quality": "normal",
+            "caption_size": 100, "caption_x": None, "caption_y": None, "caption_scale": 1.0,
+            "main_x": 0.0, "main_y": 0.0, "bait_y": 0.0,
+            "mode": "highlights", "parts": 5, "template": "standard", "bait_id": "", "bait_ids": []}
 
 
-LIMITS = {"max_clips": (1, 20), "min_len": (5, 120), "max_len": (10, 180), "quality": (360, 1080)}
+LIMITS = {"max_clips": (1, 20), "min_len": (5, 120), "max_len": (10, 180), "quality": (360, 1080), "parts": (2, 60),
+          "caption_size": (50, 200)}
 
 
 def clean_options(options) -> dict:
     """Only known settings, each inside its allowed range. Raises ValueError on nonsense."""
     out = {}
     for k, v in (options if isinstance(options, dict) else {}).items():
-        if k == "captions":
+        if k in ("captions", "big_text"):
             if not isinstance(v, bool):
-                raise ValueError("Captions must be on or off.")
+                raise ValueError("Big text must be on or off." if k == "big_text" else "Captions must be on or off.")
             out[k] = v
             continue
         if k in ("hook_text", "description_text"):     # kept even when empty: it clears the creator's own text for this video
             out[k] = creators.clean_hook(v) if k == "hook_text" else creators.clean_description(v)
             continue
         if k not in DEFAULTS or v in ("", None):
+            continue
+        if k in ("caption_x", "caption_y"):
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                raise ValueError("That place on the video isn't valid.")
+            if not math.isfinite(v) or not 0 <= v <= 1:
+                raise ValueError("That place on the video isn't valid.")
+            out[k] = round(v, 4)
+            continue
+        if k in ("main_x", "main_y", "bait_y"):
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                raise ValueError("That place on the video isn't valid.")
+            if not math.isfinite(v) or not -1 <= v <= 1:
+                raise ValueError("That place on the video isn't valid.")
+            out[k] = round(v, 4)
+            continue
+        if k == "caption_scale":
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                raise ValueError("That place on the video isn't valid.")
+            if not math.isfinite(v):
+                raise ValueError("That place on the video isn't valid.")
+            out[k] = round(max(0.3, min(3.0, v)), 3)
             continue
         if k in LIMITS:
             lo, hi = LIMITS[k]
@@ -135,6 +172,27 @@ def clean_options(options) -> dict:
             v = v if v in render.STYLES else DEFAULTS["style"]
         elif k == "layout":
             v = v if v in render.LAYOUTS else DEFAULTS["layout"]
+        elif k == "mode":
+            v = v if v in ("highlights", "split", "whole") else DEFAULTS["mode"]
+        elif k == "pick_quality":
+            v = v if v in ("normal", "strict") else DEFAULTS["pick_quality"]
+        elif k == "template":
+            v = v if v in ("standard", "bait", "bait_square") else DEFAULTS["template"]
+        elif k == "bait_id":
+            v = str(v).strip()
+            if not baits.ID.fullmatch(v):
+                raise ValueError("That video for the bottom isn't valid.")
+        elif k == "bait_ids":
+            if not isinstance(v, (list, tuple)):
+                raise ValueError("Choose the videos for the bottom.")
+            ids = []
+            for x in v:
+                x = str(x).strip()
+                if not baits.ID.fullmatch(x):
+                    raise ValueError("One of the videos for the bottom isn't valid.")
+                if x not in ids:
+                    ids.append(x)
+            v = ids[:config.MAX_BAITS]
         else:                                    # range_start, range_end: seconds into the video
             v = float(v)
             if not math.isfinite(v) or v < 0:
@@ -142,21 +200,267 @@ def clean_options(options) -> dict:
         out[k] = v
     if out.get("range_end") is not None and out["range_end"] <= out.get("range_start", 0):
         raise ValueError("The end of the chosen part must be after its start.")
+    template = out.get("template")
+    ids = out.get("bait_ids") or []
+    if template == "bait":
+        if not ids and out.get("bait_id"):
+            ids = [out["bait_id"]]
+            out["bait_ids"] = ids
+        if not ids:
+            raise ValueError("Choose a video to show under the clip.")
+    if template == "bait_square" and len(ids) < 2:
+        raise ValueError("Choose at least two videos to show under the clip.")
     return out
+
+
+def clip_hook(hook, options) -> str:
+    """The big text a finished clip shows: the person's own line if they typed one, the AI's hook otherwise, and
+    nothing at all when big text is switched off for this video."""
+    if (options or {}).get("big_text") is False:
+        return ""
+    return (options or {}).get("hook_text") or hook or ""
+
+
+def clean_editor(edit) -> dict:
+    """The small video editor's own settings, each inside its allowed range. Raises ValueError on nonsense."""
+    out = {}
+    if not isinstance(edit, dict):
+        raise ValueError("Р­С‚Рё РЅР°СЃС‚СЂРѕР№РєРё СЂРµРґР°РєС‚РѕСЂР° РЅРµРґРѕРїСѓСЃС‚РёРјС‹.")
+    if "volume" in edit:
+        v = edit["volume"]
+        if isinstance(v, bool):
+            raise ValueError("That volume isn't valid.")
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            raise ValueError("That volume isn't valid.")
+        if not math.isfinite(v):
+            raise ValueError("That volume isn't valid.")
+        out["volume"] = int(max(0, min(200, round(v))))
+    if "muted" in edit:
+        if not isinstance(edit["muted"], bool):
+            raise ValueError("Mute must be on or off.")
+        out["muted"] = edit["muted"]
+    if "speed" in edit:
+        try:
+            v = float(edit["speed"])
+        except (TypeError, ValueError):
+            raise ValueError("That speed isn't valid.")
+        if not math.isfinite(v):
+            raise ValueError("That speed isn't valid.")
+        out["speed"] = round(max(0.5, min(2.0, v)), 3)
+    if "rotate" in edit:
+        try:
+            v = int(float(edit["rotate"]))
+        except (TypeError, ValueError):
+            raise ValueError("That rotation isn't valid.")
+        if v not in (0, 90, 180, 270):
+            raise ValueError("That rotation isn't valid.")
+        out["rotate"] = v
+    if "flip" in edit:
+        v = str(edit["flip"] or "").lower()
+        v = "" if v in ("", "none") else v
+        if v not in ("", "h", "v"):
+            raise ValueError("That flip isn't valid.")
+        out["flip"] = v
+    return out
+
+
+def clean_edit(edit) -> dict:
+    """The editor's cut of the video: when it starts and ends, and how it sounds and moves."""
+    out = clean_editor(edit or {})
+    raw = edit if isinstance(edit, dict) else {}
+    if raw.get("start") not in (None, ""):
+        try:
+            v = float(raw["start"])
+        except (TypeError, ValueError):
+            raise ValueError("That start time isn't valid.")
+        if not math.isfinite(v) or v < 0:
+            raise ValueError("That start time isn't valid.")
+        out["start"] = round(v, 3)
+    if raw.get("end") not in (None, ""):
+        try:
+            v = float(raw["end"])
+        except (TypeError, ValueError):
+            raise ValueError("That end time isn't valid.")
+        if not math.isfinite(v):
+            raise ValueError("That end time isn't valid.")
+        out["end"] = round(v, 3)
+    if out.get("end") is not None and out["end"] <= out.get("start", 0):
+        raise ValueError("The end of the chosen part must be after its start.")
+    return out
+
+
+def edit_changes_source(edit, duration=0.0) -> bool:
+    """Does this edit change the picture or its timing? Volume alone does not need a new working copy."""
+    if not edit:
+        return False
+    start = float(edit.get("start") or 0.0)
+    end = edit.get("end")
+    end = float(end) if end is not None else float(duration or 0)
+    if start > 0.01:
+        return True
+    if duration and end < float(duration) - 0.01:
+        return True
+    return (float(edit.get("speed") or 1.0) != 1.0 or int(edit.get("rotate") or 0) != 0
+            or str(edit.get("flip") or "") != "")
+
+
+def clean_overlay(rect) -> dict:
+    """x, y, w and h as parts of the frame (0 to 1), kept inside it. Raises ValueError on nonsense."""
+    try:
+        x, y, w, h = (float((rect or {}).get(k, d)) for k, d in (("x", 0), ("y", 0), ("w", .25), ("h", .25)))
+    except (TypeError, ValueError):
+        raise ValueError("That place on the video isn't valid.")
+    if not all(math.isfinite(v) for v in (x, y, w, h)):
+        raise ValueError("That place on the video isn't valid.")
+    w, h = min(1.0, max(0.02, w)), min(1.0, max(0.02, h))
+    x, y = min(1.0 - w, max(0.0, x)), min(1.0 - h, max(0.0, y))
+    return {"x": round(x, 4), "y": round(y, 4), "w": round(w, 4), "h": round(h, 4)}
+
+
+def clean_caption_place(place) -> dict:
+    """Where the captions sit: x and y as parts of the frame (0 to 1), and a size multiplier. Raises ValueError on nonsense."""
+    place = place if isinstance(place, dict) else {}
+    out = {}
+    for k in ("x", "y"):
+        try:
+            v = float(place.get(k))
+        except (TypeError, ValueError):
+            raise ValueError("That place on the video isn't valid.")
+        if not math.isfinite(v) or not 0 <= v <= 1:
+            raise ValueError("That place on the video isn't valid.")
+        out[k] = round(v, 4)
+    try:
+        s = float(place.get("scale"))
+    except (TypeError, ValueError):
+        raise ValueError("That place on the video isn't valid.")
+    if not math.isfinite(s):
+        raise ValueError("That place on the video isn't valid.")
+    out["scale"] = round(max(0.3, min(3.0, s)), 3)
+    return out
+
+
+def set_caption_place(job, place) -> dict:
+    """Move and size the captions of every clip in this video."""
+    p = clean_caption_place(place)
+    job["options"].update(caption_x=p["x"], caption_y=p["y"], caption_scale=p["scale"])
+    for c in job["clips"]:
+        c.update(caption_x=p["x"], caption_y=p["y"], caption_scale=p["scale"])
+    requeue_clips(job)
+    return p
+
+
+def requeue_clips(job):
+    """Make every clip again after a setting that belongs to the whole video changed."""
+    pending = []
+    for c in job["clips"]:
+        if c.get("status") in ("queued", "rendering"):
+            continue
+        c.update(status="queued", error=None)
+        pending.append(c["id"])
+    save(job)
+    for cid in pending:
+        _q.put(("clip", job["id"], cid))
+
+
+def set_overlay(job, rect, file=None, name="") -> dict:
+    """The picture laid over every clip of this video."""
+    ov = clean_overlay(rect)
+    old = job.get("overlay") or {}
+    ov.update(file=file or old.get("file") or "", name=(name or old.get("name") or "")[:120],
+              version=int(old.get("version", 0)) + 1)
+    if not ov["file"]:
+        raise ValueError("РЎРЅР°С‡Р°Р»Р° РґРѕР±Р°РІСЊС‚Рµ РєР°СЂС‚РёРЅРєСѓ.")
+    job["overlay"] = ov
+    requeue_clips(job)
+    return ov
+
+
+def clear_overlay(job) -> bool:
+    ov = job.pop("overlay", None)
+    if not ov:
+        return False
+    if ov.get("file"):
+        try:
+            (Path(job["dir"]) / ov["file"]).unlink(missing_ok=True)
+        except OSError:
+            pass
+    requeue_clips(job)
+    return True
+
+
+def overlay_for_render(job):
+    ov = job.get("overlay") or {}
+    if not ov.get("file"):
+        return None
+    p = Path(job["dir"]) / ov["file"]
+    return {**ov, "path": str(p)} if p.is_file() else None
+
+
+def _overlay_public(ov):
+    if not ov or not ov.get("file"):
+        return None
+    return {"name": ov.get("name") or "GIF", "x": ov.get("x", 0), "y": ov.get("y", 0),
+            "w": ov.get("w", .25), "h": ov.get("h", .25), "version": int(ov.get("version", 0))}
+
+
+def set_insertion(job, file: str, name: str, duration: float, width: int, height: int, audio: bool) -> dict:
+    """The short video played over a frozen, blurred frame in the middle of a clip and of every minute of it."""
+    old = job.get("insertion") or {}
+    ins = {"file": file, "name": (name or "Video")[:120], "duration": round(float(duration), 3),
+           "width": int(width), "height": int(height), "audio": bool(audio),
+           "version": int(old.get("version", 0)) + 1}
+    if ins["duration"] <= 0:
+        raise ValueError("That video is too short.")
+    job["insertion"] = ins
+    requeue_clips(job)
+    return ins
+
+
+def clear_insertion(job) -> bool:
+    ins = job.pop("insertion", None)
+    if not ins:
+        return False
+    if ins.get("file"):
+        try:
+            (Path(job["dir"]) / ins["file"]).unlink(missing_ok=True)
+        except OSError:
+            pass
+    requeue_clips(job)
+    return True
+
+
+def insertion_for_render(job):
+    ins = job.get("insertion") or {}
+    if not ins.get("file") or float(ins.get("duration") or 0) <= 0:
+        return None
+    p = Path(job["dir"]) / ins["file"]
+    return {**ins, "path": str(p)} if p.is_file() else None
+
+
+def _insertion_public(ins):
+    if not ins or not ins.get("file"):
+        return None
+    return {"name": ins.get("name") or "Video", "duration": round(float(ins.get("duration") or 0), 2),
+            "version": int(ins.get("version", 0))}
 
 
 def job_dir(jid) -> Path:
     return Path(_jobs[jid]["dir"])
 
 
-HIDDEN = ("dir", "user", "source_path", "recover")
+HIDDEN = ("dir", "user", "source_path", "source_original", "bait_path", "bait_files", "audio_fixed", "audio_asr", "recover")
 
 
 def public(job) -> dict:
     """What the browser may see: no server paths, no owner id."""
     out = {k: v for k, v in job.items() if k not in HIDDEN}
     out["source"] = {k: v for k, v in job["source"].items() if k != "path"}
+    out["has_source"] = bool(job.get("source_path"))
     out["clips"] = [{k: v for k, v in c.items() if k not in ("src", "fixed_words", "fixed_for")} for c in job["clips"]]
+    out["overlay"] = _overlay_public(job.get("overlay"))
+    out["insertion"] = _insertion_public(job.get("insertion"))
     ai = job.get("ai") or {}
     out["ai"] = {"tokens": ai.get("tokens", 0), "note": ai.get("note", ""), "used": bool(ai.get("model"))}   # never the model, never raw errors
     if job.get("status") == "queued":
@@ -182,7 +486,10 @@ def save(job):
         else:
             return
         tmp = d / "job.json.tmp"
-        tmp.write_text(text, encoding="utf-8")
+        try:
+            tmp.write_text(text, encoding="utf-8")
+        except OSError:
+            return          # the video was deleted while this save was on its way: nothing to keep
         _put_in_place(tmp, d / "job.json")
 
 
@@ -190,7 +497,7 @@ def _put_in_place(tmp: Path, target: Path):
     """Move the freshly written job.json over the old one.
 
     Windows refuses this ("Access is denied") for a moment whenever anything else has the old file open: a virus
-    scanner, the search indexer, or another part of PeakCut reading it. A download saves many times a second, so it
+    scanner, the search indexer, or another part of narezalka reading it. A download saves many times a second, so it
     happens, and it used to stop the whole video. So it is tried again a few times, and if the file is still busy
     it is written in place; as a last resort this save is skipped, because the next one carries the same news."""
     for i in range(8):
@@ -208,6 +515,9 @@ def _put_in_place(tmp: Path, target: Path):
 
 def _set(job, **kw):
     with _lock:
+        if job.get("status") == "cancelled" and kw.get("status") not in (None, "cancelled"):
+            kw.pop("status", None)          # a video stopped by its owner never comes back as done afterwards
+            kw.pop("stage", None)
         job.update(kw)
     save(job)
 
@@ -232,13 +542,19 @@ def _load_file(f: Path, uid: str):
     job.setdefault("options", {}).setdefault("captions", True)
     if job.get("source_path"):
         job["source_path"] = _remap(job["source_path"], f.parent)
+    if job.get("bait_path"):
+        job["bait_path"] = _remap(job["bait_path"], f.parent)
+    if job.get("audio_fixed"):
+        job["audio_fixed"] = _remap(job["audio_fixed"], f.parent)
+    if job.get("audio_asr"):
+        job["audio_asr"] = _remap(job["audio_asr"], f.parent)
     if job.get("source", {}).get("path"):
         job["source"]["path"] = _remap(job["source"]["path"], f.parent)
     if job.get("status") in ("queued", "running") and job.get("kind") != "live":
         # Picked up again as soon as the server is back (jobs.start), from the last finished part of the transcript.
-        job.update(status="queued", stage="Picking up where it stopped", error=None, resume=True)
+        job.update(status="queued", stage="РџСЂРѕРґРѕР»Р¶Р°РµРј СЃ РјРµСЃС‚Р° РѕСЃС‚Р°РЅРѕРІРєРё", error=None, resume=True)
     if job.get("status") == "live":
-        job.update(status="done", stage="Recording paused by a server update", was_live=True)
+        job.update(status="done", stage="Р—Р°РїРёСЃСЊ РїСЂРёРѕСЃС‚Р°РЅРѕРІР»РµРЅР° РёР·-Р·Р° РѕР±РЅРѕРІР»РµРЅРёСЏ СЃРµСЂРІРµСЂР°", was_live=True)
     buffered = job.get("kind") == "live" and any((f.parent / "buffer").glob("*.ts"))
     for c in job.get("clips", []):
         c.setdefault("captions", job["options"]["captions"])
@@ -306,12 +622,13 @@ def running_now() -> int:
     return _q.running
 
 
-def create(source: dict, options: dict, enqueue=True, creator=None, kind="video") -> dict:
+def create(source: dict, options: dict, enqueue=True, creator=None, kind="video", edit=None) -> dict:
     jid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:10]
     c = creators.get(creator) if creator else None
     if c:
         d = creators.root(c["id"]) / ("live" if kind == "live" else "videos") / jid
-        base = {**DEFAULTS, **{k: c[k] for k in ("max_clips", "min_len", "max_len", "style", "layout", "captions")},
+        base = {**DEFAULTS, **{k: c[k] for k in ("max_clips", "min_len", "max_len", "style", "layout", "captions",
+                                                 "caption_x", "caption_y", "caption_scale", "big_text", "pick_quality")},
                 "hook_text": creators.clean_hook(c.get("hook_text")),
                 "description_text": creators.clean_description(c.get("description_text"))}
     else:
@@ -319,10 +636,37 @@ def create(source: dict, options: dict, enqueue=True, creator=None, kind="video"
     opts = {**base, **clean_options(options)}
     if opts["min_len"] >= opts["max_len"]:
         opts["min_len"] = max(5, opts["max_len"] - 5)
+    edit_opts = clean_edit(edit) if edit else {}
     job = {"id": jid, "user": ctx.uid(), "kind": kind, "creator": creator, "dir": str(d), "created": time.time(), "source": source,
-           "options": opts, "status": "queued", "stage": "Waiting", "progress": 0.0,
+           "options": opts, "status": "queued", "stage": "РћР¶РёРґР°РЅРёРµ", "progress": 0.0,
            "title": source.get("name", ""), "uploader": "", "duration": 0, "clips": [], "error": None, "ai": {}}
+    if edit_opts:
+        job["edit"] = edit_opts
     d.mkdir(parents=True)
+    if opts.get("template") in ("bait", "bait_square"):
+        try:
+            ids = opts.get("bait_ids") or ([opts["bait_id"]] if opts.get("bait_id") else [])
+            (d / "baits").mkdir()
+            files = []
+            for bid in ids:
+                src = baits.path(bid)
+                meta = baits.get(bid)
+                dest = d / "baits" / f"{bid}{src.suffix.lower()}"
+                try:
+                    os.link(src, dest)
+                except OSError:
+                    shutil.copyfile(src, dest)
+                files.append({"id": bid, "name": meta.get("name", ""), "file": dest.relative_to(d).as_posix(),
+                              "norm": f"baits/{bid}.norm.mp4", "duration": float(meta.get("duration") or 0)})
+            job["bait_files"] = files
+            if files:
+                job["bait_path"] = str(d / files[0]["file"])
+        except FileNotFoundError as e:
+            shutil.rmtree(d, ignore_errors=True)
+            raise ValueError("One of the videos for the bottom is no longer in your library.") from e
+        except OSError:
+            shutil.rmtree(d, ignore_errors=True)
+            raise
     with _lock:
         _jobs[jid] = job
         _by_user.setdefault(job["user"], {})[jid] = job
@@ -356,15 +700,103 @@ def _live_worker():
             traceback.print_exc()
 
 
+def _track_executor(jid, pool):
+    with _lock:
+        _executors.setdefault(jid, []).append(pool)
+
+
+def _drop_executors(jid):
+    with _lock:
+        pools = _executors.pop(jid, [])
+    for pool in pools:
+        try:
+            pool.shutdown(wait=False)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _discard_dir(path, defer=False, jid=None):
+    """Remove a folder, now or (while a worker may still be writing in it) as soon as it lets go.
+
+    Windows refuses to delete a file another program has open, so a removed folder is tried again in the
+    background until it is gone. Nothing is left behind when a video is deleted while it is still being made."""
+    path = str(path)
+    if not defer:
+        shutil.rmtree(path, ignore_errors=True)
+        try:
+            if not Path(path).exists():
+                return
+        except OSError:
+            pass
+    with _lock:
+        _trash.append((path, 0, jid, time.time() + 3))
+
+
+def _trash_worker():
+    while True:
+        with _lock:
+            item = _trash.pop(0) if _trash else None
+            busy = bool(item and item[2] and _active.get(item[2], 0))
+        if not item:
+            time.sleep(1)
+            continue
+        path, tries, jid, ready = item
+        if time.time() < ready or busy:
+            with _lock:
+                _trash.append(item)          # a worker is still letting go of it: look again in a moment
+            time.sleep(0.5)
+            continue
+        shutil.rmtree(path, ignore_errors=True)
+        try:
+            still = Path(path).exists()
+        except OSError:
+            still = False
+        if still and tries < 600:
+            with _lock:
+                _trash.append((path, tries + 1, jid, time.time() + 3))
+            time.sleep(1)
+
+
+def remove_folder(path, defer=False, jid=None):
+    """Remove a folder now, or keep trying in the background while a stopped worker still holds it open."""
+    _discard_dir(path, defer=defer, jid=jid)
+
+
+def cancel(jid):
+    """Stop making this video now. Clips already made are kept, and it can be deleted straight away."""
+    with _lock:
+        job = _jobs.get(jid)
+        if not job or job.get("kind") == "live":
+            return False
+        token = _tokens.get(jid)
+        if token:
+            token.stop()
+        active = _active.get(jid, 0) > 0
+    if job.get("status") in ("queued", "running"):
+        for c in job["clips"]:
+            if c.get("status") in ("queued", "rendering"):
+                c.update(status="error", error="Stopped by you.")
+        _set(job, status="cancelled", stage="РћСЃС‚Р°РЅРѕРІР»РµРЅРѕ РІР°РјРё", error=None)
+    if not active:
+        _drop_executors(jid)
+    return True
+
+
 def delete(jid):
+    """Remove the video and its folder. If it is still being made, it is stopped first and the folder is
+    removed as soon as the worker lets go: nobody has to wait for the video to finish."""
     with _lock:
         job = _jobs.pop(jid, None)
-        if job:
-            _by_user.get(job["user"], {}).pop(jid, None)
-    if job:
-        ctx.bump(job["user"])
-        shutil.rmtree(job["dir"], ignore_errors=True)
-    return bool(job)
+        if not job:
+            return False
+        _by_user.get(job["user"], {}).pop(jid, None)
+        token = _tokens.get(jid)
+        if token:
+            token.stop()
+        active = _active.get(jid, 0) > 0
+    ctx.bump(job["user"])
+    _discard_dir(job["dir"], defer=active, jid=jid)
+    return True
 
 
 def request_render(jid, cid, changes: dict):
@@ -373,6 +805,17 @@ def request_render(jid, cid, changes: dict):
     new = dict(clip)
     if "captions" in changes:
         new.update(clean_options({"captions": changes["captions"]}))
+    if "caption_size" in changes:
+        new.update(clean_options({"caption_size": changes["caption_size"]}))
+    for k in ("caption_x", "caption_y", "caption_scale"):
+        if k in changes and changes[k] is not None:
+            new.update(clean_options({k: changes[k]}))
+    for k in ("main_x", "main_y", "bait_y"):
+        if k in changes and changes[k] is not None:
+            new.update(clean_options({k: changes[k]}))
+    editor = {k: changes[k] for k in ("volume", "muted", "speed", "rotate", "flip") if k in changes}
+    if editor:
+        new.update(clean_editor(editor))
     for k in ("start", "end"):
         if k in changes:
             new[k] = round(float(changes[k]), 2)
@@ -381,8 +824,9 @@ def request_render(jid, cid, changes: dict):
         new["end"] = min(new["end"], clip["src_end"])
     if not (math.isfinite(new["start"]) and math.isfinite(new["end"])) or new["start"] < 0:
         raise ValueError("Those times aren't valid.")
-    if not 3 <= new["end"] - new["start"] <= 180:
-        raise ValueError("A clip can be 3 to 180 seconds long.")
+    longest = max(3600, int(job.get("duration") or 0)) if clip.get("part") else 180
+    if not 3 <= new["end"] - new["start"] <= longest:
+        raise ValueError(f"A clip can be 3 to {longest} seconds long.")
     for k in ("hook", "title", "description", "style", "layout"):
         if k in changes:
             new[k] = str(changes[k])[:{"hook": 60, "title": 100, "description": 2000}.get(k, 20)]
@@ -390,25 +834,156 @@ def request_render(jid, cid, changes: dict):
         new["style"] = DEFAULTS["style"]
     if new.get("layout") not in render.LAYOUTS:
         new["layout"] = DEFAULTS["layout"]
+    if new.get("layout") == "gameplay" and (int(new.get("rotate") or 0) or str(new.get("flip") or "")):
+        raise ValueError("Rotation and flipping are not available with the Gameplay layout.")
+    if job.get("audio_fixed") and float(new.get("speed") or 1.0) != 1.0:
+        raise ValueError("Speed changes are not available when the sound had to be repaired.")
     clip.update(new, status="queued")
     save(job)
     _q.put(("clip", jid, cid))
 
 
+_bait_locks: dict = {}
+_bait_locks_lock = threading.Lock()
+
+
+def _bait_lock(path):
+    with _bait_locks_lock:
+        return _bait_locks.setdefault(str(path), threading.Lock())
+
+
+def _bait_playlist(files, need):
+    pool = list(files)
+    random.shuffle(pool)
+    chosen = []
+    total = 0.0
+    for f in pool:
+        chosen.append(f)
+        total += max(0.0, float(f.get("duration") or 0))
+        if total >= need:
+            break
+    return chosen or pool[:1]
+
+
+def _normal_bait(job, item, template):
+    d = Path(job["dir"])
+    src = d / str(item.get("file") or "")
+    out = d / str(item.get("norm") or f"baits/{item.get('id')}.norm.mp4")
+    if not src.is_file():
+        raise RuntimeError("The video for the bottom is missing. Add it again.")
+    with _bait_lock(out):
+        if not out.is_file() or out.stat().st_size == 0:
+            if template == "bait":
+                render.normalize_bait(src, out, config.OUT_W, render.BAIT_HALF)
+            else:
+                render.normalize_bait(src, out, config.OUT_W, render.BAIT_SQUARE_H)
+        meta = media.probe_video(out)
+    return out, float(meta.get("duration") or item.get("duration") or 0)
+
+
+def _damaged_input(err) -> bool:
+    """Does this ffmpeg failure look like a hurt or unusual source file rather than our filter graph?"""
+    text = str(err).lower()
+    return any(x in text for x in ("invalid data", "error sending frames", "error while decoding", "invalid nal"))
+
+
 def render_one(job, clip, words):
+    stop.check()
     d = Path(job["dir"])
     clip["status"] = "rendering"
     save(job)
     try:
         if not clip.get("src") and not job.get("source_path"):
-            _piece_again(job, clip)
+            _piece_again(job, clip, audio=not job.get("audio_broken"))
         off = clip.get("src_offset", 0.0)
         src = Path(clip["src"]) if clip.get("src") else Path(job["source_path"])
         if not clip.get("src"):
             clip["end"] = min(clip["end"], job["duration"])
-        local = dict(clip, start=clip["start"] - off, end=clip["end"] - off, hook=roman.to_roman(clip.get("hook") or ""))
+        local = dict(clip, start=clip["start"] - off, end=clip["end"] - off,
+                     hook=roman.latin_unless_cyrillic(clip.get("hook") or ""),
+                     overlay=overlay_for_render(job), insertion=insertion_for_render(job))
+        for k in ("caption_x", "caption_y", "caption_scale"):     # older clips fall back to the video's place
+            if local.get(k) is not None:
+                continue
+            if k == "caption_scale" and local.get("caption_size") is not None:
+                continue                                          # an older clip keeps its own percentage
+            local[k] = (job.get("options") or {}).get(k)
+        for k in ("main_x", "main_y", "bait_y"):
+            if local.get(k) is None:
+                local[k] = (job.get("options") or {}).get(k, 0.0)
+        if job.get("audio_broken"):
+            local["silent"] = True
+        if job.get("audio_fixed"):
+            local["audio"] = job["audio_fixed"]
         near = _caption_words(job, clip, words, off) if clip.get("captions", True) else []
-        out = render.render_clip(src, d / "clips", clip["id"], local, near, job["width"], job["height"])
+        stop.check()
+        speed = float(clip.get("speed") or 1.0)
+        rotate = int(clip.get("rotate") or 0)
+        flip = str(clip.get("flip") or "")
+        need_edit = abs(speed - 1.0) > 1e-6 or rotate != 0 or flip != ""
+        edited = None
+        render_src, render_w, render_h = src, job["width"], job["height"]
+        try:
+            if need_edit:
+                # Speed, rotation and flipping are baked into a short piece first. Its sound is left as it was,
+                # because the normal clip step evens out loudness and then applies the person's own volume.
+                edited = d / "clips" / f"{clip['id']}.edit.mp4"
+                render.render_edit(src, edited, local["start"], local["end"], volume=100, muted=False,
+                                   speed=speed, rotate=rotate, flip=flip, audio=not local.get("silent"))
+                meta = media.probe_video(edited)
+                if abs(speed - 1.0) > 1e-6 and near:
+                    near = [dict(w, s=round(w["s"] / speed, 3), e=round(w["e"] / speed, 3)) for w in near]
+                render_src, render_w, render_h = edited, int(meta["width"]), int(meta["height"])
+                local = dict(local, start=0.0, end=float(meta["duration"]))
+            template = clip.get("template")
+            if template in ("bait", "bait_square"):
+                files = job.get("bait_files") or []
+                if not files:
+                    if not job.get("bait_path") or not Path(job["bait_path"]).is_file():
+                        raise RuntimeError("The video for the bottom is missing. Add it again.")
+                    local["bait"] = job["bait_path"]
+                else:
+                    need = max(0.0, float(local["end"]) - float(local["start"]))
+                    chosen = _bait_playlist(files, need)
+                    if not chosen:
+                        raise RuntimeError("The video for the bottom is missing. Add it again.")
+                    paths, durations = [], []
+                    for item in chosen:
+                        path, duration = _normal_bait(job, item, template)
+                        paths.append(str(path))
+                        durations.append(duration)
+                    local["baits"] = paths
+                    local["bait_durations"] = durations
+            try:
+                out = render.render_clip(render_src, d / "clips", clip["id"], local, near, render_w, render_h)
+            except RuntimeError as e:
+                if need_edit or not _damaged_input(e):
+                    raise
+                # A damaged frame or an odd edit list can stop the filter graph dead. Re-encode just this piece
+                # once, with ffmpeg told to keep going, and render from that clean copy.
+                clean = d / "clips" / f"{clip['id']}.clean.mp4"
+                clean.unlink(missing_ok=True)
+                try:
+                    render.render_edit(render_src, clean, local["start"], local["end"], volume=100, muted=False,
+                                       audio=not local.get("silent"))
+                    meta = media.probe_video(clean)
+                    shift = float(local["start"])
+                    if near:
+                        near = [dict(w, s=round(w["s"] - shift, 3), e=round(w["e"] - shift, 3)) for w in near]
+                    silent = bool(local.get("silent"))
+                    if not silent and not local.get("audio"):
+                        silent = not bool(meta.get("audio"))
+                    local = dict(local, start=0.0, end=float(meta["duration"]), silent=silent)
+                    out = render.render_clip(clean, d / "clips", clip["id"], local, near,
+                                             int(meta["width"]), int(meta["height"]))
+                    creators.log(job["creator"], f"Clip {clip['id']} re-encoded its source after a damaged frame")
+                finally:
+                    clean.unlink(missing_ok=True)
+        finally:
+            if edited:
+                edited.unlink(missing_ok=True)
+        out = dict(out)
+        out["out_duration"] = out.pop("duration", out.get("out_duration"))
         clip.update(out, status="done", version=clip.get("version", 0) + 1, error=None)
         post = {k: clip[k] for k in ("title", "description", "hashtags", "hook", "start", "end", "score")}
         (d / "clips" / f"{clip['id']}.json").write_text(json.dumps(post, indent=1), encoding="utf-8")
@@ -421,6 +996,10 @@ def render_one(job, clip, words):
                     fn(job, clip)
                 except Exception:  # noqa: BLE001
                     traceback.print_exc()
+    except stop.Stopped:
+        clip.update(status="error", error="Stopped by you.")
+        save(job)
+        raise
     except Exception as e:  # noqa: BLE001
         clip.update(status="error", error=safe.friendly(e, 400))
         creators.log(job["creator"], f"Clip failed: {safe.friendly(e, 200)}")
@@ -428,21 +1007,54 @@ def render_one(job, clip, words):
 
 
 def _caption_words(job, clip, words, off):
-    span = [round(clip["start"], 2), round(clip["end"], 2), "en2"]      # "en2": captions made always-English
+    target = brain.caption_lang()
+    ru = target == "ru"
+    span = [round(clip["start"], 2), round(clip["end"], 2), f"{target}2"]      # captions are cached per language
+
+    def needs_roman(w):
+        # Russian stays in Cyrillic when the captions are Russian; any other script is still spelled out.
+        return roman.needs_roman(w.get("w", "")) and not (ru and roman.is_cyrillic(w.get("w", "")))
+
     if clip.get("fixed_for") == span and clip.get("fixed_words") and not any(
-            roman.needs_roman(w.get("w", "")) for w in clip["fixed_words"]):
+            needs_roman(w) for w in clip["fixed_words"]):
         raw = clip["fixed_words"]          # already tidied for this exact span: no second AI call
     else:
         raw = [w for w in words if clip["start"] - 1 <= w["s"] <= clip["end"] + 1]
         try:
             usage.set_context(job.get("creator"), job.get("title") or "")
-            raw = brain.english_captions(raw, job.get("lang") or "", job.get("title") or "",
-                                         youtube_english=lambda: _english_part(job, clip))
+            raw = _caption_raw(job, clip, raw, target)
             clip.update(fixed_words=raw, fixed_for=span)
+        except stop.Stopped:
+            raise
         except Exception:  # noqa: BLE001 - captions still render with the words as heard
             pass
     # the last word on it: whatever was said, nothing is drawn in Hindi or Urdu script
-    return [dict(w, s=w["s"] - off, e=w["e"] - off) for w in roman.words(raw)]
+    raw = [dict(w, w=roman.to_roman(w["w"])) if needs_roman(w) else w for w in raw] if ru else roman.words(raw)
+    return [dict(w, s=w["s"] - off, e=w["e"] - off) for w in raw]
+
+
+CAPTION_CHUNK = 10 * 60        # the AI tidies captions in stretches this long, even inside one whole-video clip
+
+
+def _caption_raw(job, clip, raw, target):
+    """Tidy the caption wording. A whole-video clip can be hours long, so it is sent to the AI in short stretches:
+    one huge request would be slow to answer and easier for the AI service to refuse."""
+    start, end = float(clip["start"]), float(clip["end"])
+    if not raw or end - start <= CAPTION_CHUNK:
+        return brain.captions(raw, job.get("lang") or "", job.get("title") or "",
+                              youtube_english=lambda: _english_part(job, clip), target=target)
+    out, a = [], start
+    while a < end:
+        b = min(end, a + CAPTION_CHUNK)
+        lo = start - 1 if a == start else a
+        hi = end + 1 if b >= end else b
+        part = [w for w in raw if lo <= w["s"] < hi]
+        if part:
+            piece = dict(clip, start=a, end=b)
+            out += brain.captions(part, job.get("lang") or "", job.get("title") or "",
+                                  youtube_english=lambda piece=piece: _english_part(job, piece), target=target)
+        a = b
+    return out
 
 
 CLIP_MINUTES = float(config.env("PEAKCUT_CLIP_MINUTES", "15"))     # the longest one clip may take to make
@@ -455,16 +1067,27 @@ def _wait_for_clips(job, futures, began, workers):
     left, given_up = list(futures), 0
     late = "This clip took too long and was stopped. Open it and press Save and re-make to try again."
     while left:
+        if stop.stopped():
+            for _f, clip in left:
+                if clip.get("status") in ("queued", "rendering"):
+                    clip.update(status="error", error="Stopped by you.")
+            save(job)
+            return
         still = []
         for f, clip in left:
             if f.done():
-                f.result()
+                try:
+                    f.result()
+                except stop.Stopped:
+                    pass
                 continue
             t = began.get(clip["id"])
-            if (t and time.time() - t > CLIP_MINUTES * 60) or (not t and given_up >= workers):
+            length = float(clip.get("end") or 0) - float(clip.get("start") or 0)
+            limit = max(CLIP_MINUTES * 60, length * 4)
+            if (t and time.time() - t > limit) or (not t and given_up >= workers):
                 given_up += 1
                 clip.update(status="error", error=late)
-                creators.log(job["creator"], f"Clip stopped after {CLIP_MINUTES:g} minutes: {clip.get('title') or clip.get('hook') or clip['id']}")
+                creators.log(job["creator"], f"Clip stopped after {round(limit / 60)} minutes: {clip.get('title') or clip.get('hook') or clip['id']}")
                 save(job)
                 continue
             still.append((f, clip))
@@ -483,6 +1106,8 @@ def _english_part(job, clip):
     else:
         try:
             en = media.youtube_english_words(job["source"]["url"]) or []
+        except stop.Stopped:
+            raise
         except Exception:  # noqa: BLE001 - YouTube often refuses its translations: the AI translates instead
             en = []
         f.write_text(json.dumps(en), encoding="utf-8")       # asked once per video, refused or not
@@ -493,7 +1118,7 @@ LONG_VIDEO = 40 * 60   # above this, fetch only the pieces that become clips
 PAD = 8                # seconds kept either side of a fetched piece, so clips can be re-trimmed
 
 
-def _piece_again(job, clip):
+def _piece_again(job, clip, audio=True):
     """Remaking a clip whose own piece of the video was never fetched (its first try failed) and whose whole video
     is not here: fetch the piece now, cut exactly at the asked time, so no sound matching is needed."""
     src = job.get("source") or {}
@@ -505,7 +1130,9 @@ def _piece_again(job, clip):
     try:
         piece = media.download_section(src["url"], d / "clips", f"{clip['id']}.src", want, until,
                                        int(job["options"]["quality"]), exact=True)
-        meta = media.probe(piece)
+        meta = media.probe(piece) if audio else media.probe_video(piece)
+    except stop.Stopped:
+        raise
     except Exception as e:  # noqa: BLE001
         raise RuntimeError(f"Could not fetch this part of the video: {safe.friendly(e, 250)}") from e
     clip.update(src=str(piece), src_offset=round(want, 2), src_end=round(want + meta["duration"], 2))
@@ -518,7 +1145,16 @@ def _fetch_piece(job, clip, full_audio):
     """Long videos: download just this clip's stretch and pin down exactly where it starts."""
     d = Path(job["dir"])
     o = job["options"]
+    if len(full_audio) == 0:
+        try:
+            _piece_again(job, clip, audio=False)
+        except stop.Stopped:
+            raise
+        except Exception as e:  # noqa: BLE001
+            clip.update(status="error", error=f"Could not fetch this part of the video: {safe.friendly(e, 250)}")
+        return
     try:
+        stop.check()
         want = max(0.0, clip["start"] - PAD)
         piece = media.download_section(job["source"]["url"], d / "clips", f"{clip['id']}.src", want,
                                        min(job["duration"], clip["end"] + PAD), int(o["quality"]))
@@ -532,6 +1168,8 @@ def _fetch_piece(job, clip, full_audio):
         clip["start"], clip["end"] = max(clip["start"], clip["src_offset"]), min(clip["end"], clip["src_end"])
         job.setdefault("width", meta["width"])
         job.setdefault("height", meta["height"])
+    except stop.Stopped:
+        raise
     except Exception as e:  # noqa: BLE001
         clip.update(status="error", error=f"Could not fetch this part of the video: {safe.friendly(e, 250)}")
 
@@ -548,6 +1186,25 @@ def _covers(words: list, start: float, end: float) -> bool:
     return len(inside) >= 25 * minutes and inside[-1]["s"] >= start + 0.85 * (end - start)
 
 
+def _split_ranges(lo: float, hi: float, parts: int, overlap=None) -> list:
+    span = hi - lo
+    parts = max(1, int(parts))
+    if span <= 0:
+        return []
+    parts = min(parts, max(1, int(span // 3)))
+    base = span / parts
+    if overlap is None:
+        overlap = config.PART_OVERLAP_SEC
+    overlap = min(max(0.0, float(overlap)), base * 0.2)
+    step = base - overlap
+    out = []
+    for i in range(parts):
+        start = lo + i * step
+        end = hi if i == parts - 1 else start + base
+        out.append((round(start, 2), round(end, 2)))
+    return out
+
+
 def _facecam(job) -> list | None:
     """Where the webcam is in the source: once for the whole video, for every clip of it.
 
@@ -560,6 +1217,8 @@ def _facecam(job) -> list | None:
         return None
     try:
         box = facecam.detect(path, ask=brain.look_for_facecam)
+    except stop.Stopped:
+        raise
     except Exception:  # noqa: BLE001 - a missing facecam is not a failure
         return None
     if not box or box.get("conf") != "high":
@@ -568,12 +1227,69 @@ def _facecam(job) -> list | None:
     return job["facecam"]
 
 
+def _apply_source_edit(job, src: Path) -> Path:
+    """The editor's cut of the uploaded video, made once before anything is transcribed or clipped.
+
+    Speed, rotation and flipping need a real working copy. Volume is kept as a setting and applied to each clip
+    after loudness is evened out, the same way the app treats every other clip."""
+    edit = job.get("edit") or {}
+    if not edit:
+        return src
+    info = media.probe_video(src)
+    duration = float(info.get("duration") or 0)
+    start = max(0.0, float(edit.get("start") or 0.0))
+    end = float(edit["end"]) if edit.get("end") is not None else duration
+    if duration:
+        start = min(start, max(0.0, duration - 0.1))
+        end = min(end, duration)
+    if end - start < 1.0:
+        raise RuntimeError("The part chosen in the editor is too short. Choose at least one second.")
+    speed = float(edit.get("speed") or 1.0)
+    rotate = int(edit.get("rotate") or 0)
+    flip = str(edit.get("flip") or "")
+    if (job.get("options") or {}).get("layout") == "gameplay":
+        rotate, flip = 0, ""          # the facecam layout cannot carry a turned or mirrored source
+    volume = int(edit.get("volume", 100))
+    muted = bool(edit.get("muted"))
+    job["edit_volume"], job["edit_muted"] = volume, muted
+    if edit_changes_source(edit, duration):
+        out = Path(job["dir"]) / "source-edit.mp4"
+        _set(job, stage="РџСЂРёРјРµРЅСЏРµРј РІР°С€Рё РїСЂР°РІРєРё", progress=max(0.02, float(job.get("progress") or 0)))
+        render.render_edit(src, out, start, end, volume=100, muted=False, speed=speed, rotate=rotate,
+                           flip=flip, audio=bool(info.get("audio")))
+        job["source_original"] = str(src)        # kept, so the original can be edited again later
+        job["original_duration"] = duration
+        job["original_width"], job["original_height"] = info["width"], info["height"]
+        edited = media.probe_video(out)
+        job.update(source_path=str(out), duration=edited["duration"], width=edited["width"],
+                   height=edited["height"])
+        job["source"]["path"] = str(out)          # resume and clipping work from the edited copy
+        job["thumb"] = bool(media.save_thumb(Path(job["dir"]), video=out))
+        opts = job.get("options") or {}
+        opts["range_start"], opts["range_end"] = None, None       # the working copy is already cut
+    else:
+        job.setdefault("duration", duration)
+        job.setdefault("width", info["width"])
+        job.setdefault("height", info["height"])
+    job.pop("edit", None)
+    job["edited"] = True
+    save(job)
+    return Path(job.get("source_path") or src)
+
+
 def _run_job(job):
     import math
     from concurrent.futures import ThreadPoolExecutor
+    stop.check()
     d = Path(job["dir"])
     o = job["options"]
+    split = o.get("mode") == "split"
+    whole = o.get("mode") == "whole"
+    uncut = split or whole
+    parts = int(o.get("parts") or 5)
     src = job["source"]
+    job.setdefault("edit_volume", 100)
+    job.setdefault("edit_muted", False)
     # Which game this is: what the creator set, or what the title says. It decides the extra rules the AI
     # reads and the tags every post carries.
     game = job.get("game") or ""
@@ -592,17 +1308,16 @@ def _run_job(job):
     usage.set_context(job["creator"], job["title"] or src.get("name"))
     resuming = bool(job.pop("resume", False)) and (d / "words.json").is_file()
     if resuming:   # after a restart: keep the transcript parts, clips and AI answers already made, and carry on
-        _set(job, status="running", stage="Picking up where it stopped", error=None)
+        _set(job, status="running", stage="РџСЂРѕРґРѕР»Р¶Р°РµРј СЃ РјРµСЃС‚Р° РѕСЃС‚Р°РЅРѕРІРєРё", error=None)
     else:
-        _set(job, status="running", stage="Getting the audio", progress=0.03, error=None, clips=[], ai={}, done_blocks=0)
-    if not transcribe.model_ready() and not transcribe.REMOTE:
-        from . import fetch_model
-        _set(job, stage="Getting the speech model (one time, about 480 MB)")
-        fetch_model.ensure()
-        _set(job, stage="Getting the audio")
+        _set(job, status="running", stage="РР·РІР»РµРєР°РµРј Р·РІСѓРє", progress=0.03, error=None, clips=[], ai={}, done_blocks=0)
     fetch = ThreadPoolExecutor(1)
+    _track_executor(job["id"], fetch)
     video = None
     if src["type"] == "url":
+        if job.get("edit"):
+            raise RuntimeError("Editing before clipping works on uploaded files. Add this video as a file to edit it.")
+        stop.check()
         meta = media.info(src["url"])
         if meta["kind"] != "video":
             raise RuntimeError("That link is a channel or playlist, not a single video. Paste the link of one video.")
@@ -622,45 +1337,140 @@ def _run_job(job):
         seen = [-1.0]
 
         def got(p):                       # the bar moves in whole percents: no need to save the file a hundred times a second
+            stop.check()
             if p - seen[0] >= 0.01 or p >= 1:
                 seen[0] = p
                 _set(job, progress=0.03 + 0.1 * p)
 
         audio_file = media.download_audio(src["url"], d, got)
+        stop.check()
     else:
         pieces, audio_file = False, Path(src["path"])
-        info = media.probe(audio_file)
+        stop.check()
+        info = media.probe_video(audio_file)
         if info["duration"] > config.MAX_VIDEO_HOURS * 3600:
             raise RuntimeError(f"That video is longer than {config.MAX_VIDEO_HOURS:g} hours, which is the limit.")
         _set(job, source_path=str(audio_file), width=info["width"], height=info["height"], duration=info["duration"])
+        if job.get("edit"):
+            audio_file = _apply_source_edit(job, audio_file)
         if not job.get("thumb") and media.save_thumb(d, video=audio_file):
             _set(job, thumb=True)
     wav = d / "audio.wav"
-    media.extract_audio(audio_file, wav)
-    audio = media.load_audio(wav)
+    fixed = d / "audio_fixed.wav"
+    asr = d / "audio_asr.wav"
+    audio_broken = False
+    audio_partial = False
+    reused = False
+    if resuming and job.get("audio_fixed") and job.get("audio_asr"):
+        old_fixed, old_asr = Path(job["audio_fixed"]), Path(job["audio_asr"])
+        if old_fixed.is_file() and old_asr.is_file():
+            try:
+                audio = media.load_audio(old_asr)
+                fixed, asr, reused = old_fixed, old_asr, True
+                audio_partial = True
+            except Exception:  # noqa: BLE001
+                reused = False
+    if not reused:
+        stop.check()
+        try:
+            media.extract_audio(audio_file, wav)
+            audio = media.load_audio(wav)
+            stop.check()
+        except stop.Stopped:
+            raise
+        except Exception as e:
+            wav.unlink(missing_ok=True)
+            try:
+                ok, bad = media.extract_audio_salvage(audio_file, fixed, float(job["duration"] or 0),
+                                                      rate=48000, channels=2)
+            except stop.Stopped:
+                raise
+            except Exception:  # noqa: BLE001
+                ok, bad = False, 0.0
+            if ok:
+                try:
+                    media.extract_audio(fixed, asr)
+                    audio = media.load_audio(asr)
+                except stop.Stopped:
+                    raise
+                except Exception:  # noqa: BLE001
+                    ok = False
+            if ok:
+                audio_partial = True
+                job["audio_fixed"], job["audio_asr"] = str(fixed), str(asr)
+                notes.append(f"The sound is damaged in about {max(1, round(bad))} seconds; those seconds are silent.")
+                _set(job, audio_partial=True, audio_fixed=job["audio_fixed"], audio_asr=job["audio_asr"])
+            else:
+                fixed.unlink(missing_ok=True)
+                asr.unlink(missing_ok=True)
+                if not uncut:
+                    raise RuntimeError("The sound in this video can't be read, so narezalka can't find the best moments. "
+                                       "Choose 'Whole video in parts' or 'Full video' instead.") from e
+                audio_broken = True
+                audio = []
+                notes.append("The sound in this video can't be read, so the parts were made without captions." if split else
+                             "The sound in this video can't be read, so the full video was made without captions.")
+                _set(job, audio_broken=True)
+    stop.check()
     wav.unlink(missing_ok=True)
     if src["type"] == "url":
         audio_file.unlink(missing_ok=True)
     if not job["duration"]:
+        if audio_broken:
+            raise RuntimeError("The sound in this video is damaged and its length could not be read.")
         job["duration"] = len(audio) / 16000
-    lo = int((o["range_start"] or 0) * 16000)
-    hi = min(len(audio), int(o["range_end"] * 16000)) if o["range_end"] else len(audio)
-    span = (hi - lo) / 16000
-    db = media.loudness_per_second(audio[lo:hi])
+    if audio_broken:
+        lo = int((o["range_start"] or 0) * 16000)
+        hi = int((o["range_end"] or job["duration"]) * 16000)
+        span = (hi - lo) / 16000
+        db = []
+    else:
+        lo = int((o["range_start"] or 0) * 16000)
+        hi = min(len(audio), int(o["range_end"] * 16000)) if o["range_end"] else len(audio)
+        span = (hi - lo) / 16000
+        db = media.loudness_per_second(audio[lo:hi])
+    if hi <= lo:
+        raise RuntimeError("The chosen part is empty: its start is at or past the end of the video.")
+    loud_stats = (float(db.mean()), float(db.std())) if not audio_broken and len(db) else None
+    motion = None
+    if (config.SMART_PICKS and not audio_broken and not uncut and job.get("source_path")
+            and span <= config.SMART_PICKS_MAX_MIN * 60):
+        try:
+            pairs = quality.motion_map(job["source_path"])
+        except Exception:  # noqa: BLE001 - a missing ffmpeg or an unreadable file must not stop the job
+            pairs = []
+        if pairs:
+            base, need = lo / 16000, max(1, int(span) + 2)
+            motion = [0.0] * need
+            for t, v in pairs:
+                i = int(t - base)
+                for k in (i, i + 1):                 # a bucket covers about two seconds
+                    if 0 <= k < need:
+                        motion[k] = max(motion[k], v)
+    if not audio_broken and not transcribe.model_ready() and not transcribe.REMOTE:
+        from . import fetch_model
+        _set(job, stage="Р—Р°РіСЂСѓР¶Р°РµРј РјРѕРґРµР»СЊ СЂРµС‡Рё (РѕРґРёРЅ СЂР°Р·, РѕРєРѕР»Рѕ 480 РњР‘)")
+        fetch_model.ensure()
+        _set(job, stage="РџРёС€РµРј С‚СЂР°РЅСЃРєСЂРёРїС‚")
 
     vlock, vstate = threading.Lock(), {}
 
     def whole_video():
         """Wait for the background download once; retry it, or give up and use pieces."""
+        stop.check()
         with vlock:
             if "path" not in vstate:
                 path = None
                 try:
                     path = video.result()
+                except stop.Stopped:
+                    raise
                 except Exception as e:  # noqa: BLE001 - sites sometimes refuse a download
                     notes.append(f"Video download refused once ({str(e)[-80:]}), retrying")
                     try:
                         path = media.download(src["url"], d, int(o["quality"]))
+                    except stop.Stopped:
+                        raise
                     except Exception as e2:  # noqa: BLE001
                         notes.append(f"Whole-video download failed ({str(e2)[-80:]}), fetching clip parts instead")
                 if path:
@@ -674,34 +1484,43 @@ def _run_job(job):
     began = {}      # clip id -> when work on it started
 
     def make(clip, words_now):
+        stop.check()
         began[clip["id"]] = time.time()
         if src["type"] == "url" and (pieces or not whole_video()):
             _fetch_piece(job, clip, audio)
+            stop.check()
         if clip["status"] != "error" and clip.get("captions", True) and yt and yt[1].lower().startswith("en"):
             # The clip was found with YouTube's transcript. What is shown on screen comes from our own model,
             # run on just this clip: full punctuation, nothing blanked out, timings to the word.
             a0, b0 = max(lo, int((clip["start"] - 1.5) * 16000)), min(hi, int((clip["end"] + 1.5) * 16000))
             try:
                 tw = [dict(w, s=round(w["s"] + a0 / 16000, 2), e=round(w["e"] + a0 / 16000, 2)) for w in transcribe.transcribe(audio[a0:b0])]
+            except stop.Stopped:
+                raise
             except Exception:  # noqa: BLE001 - the clip is still made, with YouTube's words
                 tw = []
             if len(tw) >= 3:
                 exact[clip["id"]] = (a0 / 16000, b0 / 16000, tw)
                 words_now = tw
+        stop.check()
         if clip["status"] != "error":
             render_one(job, clip, words_now)
 
     cpus = os.cpu_count() or 4
     renders = ThreadPoolExecutor(2 if cpus < 8 else min(6, cpus // 6))  # more clips made at once on a bigger machine
+    _track_executor(job["id"], renders)
     futures = []
     step = BLOCK * 16000 if span > PROGRESSIVE_FROM else hi - lo
-    blocks = [(x, min(hi, x + step)) for x in range(lo, hi, step)] or [(lo, hi)]
+    blocks = [] if audio_broken else ([(x, min(hi, x + step)) for x in range(lo, hi, step)] or [(lo, hi)])
     words, tokens, model = [], 0, None
     done_blocks = 0
     yt = None
-    if src["type"] == "url" and config.YT_TRANSCRIPT and media.is_youtube(src["url"]):
+    if not audio_broken and src["type"] == "url" and config.YT_TRANSCRIPT and media.is_youtube(src["url"]):
+        stop.check()
         try:
             yt = media.youtube_words(src["url"])
+        except stop.Stopped:
+            raise
         except Exception:  # noqa: BLE001 - no transcript to borrow: ours is written as usual
             yt = None
         if yt and not _covers(yt[0], lo / 16000, hi / 16000):
@@ -726,14 +1545,17 @@ def _run_job(job):
     # The transcript of the next part is written while the AI is still reading this one (the AI is a wait on the
     # network, the transcript is work on this machine), so neither waits for the other.
     ahead = ThreadPoolExecutor(2, thread_name_prefix="ahead")
+    _track_executor(job["id"], ahead)
     heard, now_on = {}, [done_blocks]
 
     def hear(i):
+        stop.check()
         if i < len(blocks) and i >= done_blocks and i not in heard:
             a_, b_ = blocks[i]
             last = [0.0]
 
             def tp(p, i=i, a_=a_, b_=b_):
+                stop.check()
                 if now_on[0] == i and p - last[0] > 0.05:      # only the part being shown moves the bar
                     last[0] = p
                     _set(job, progress=max(job["progress"], 0.14 + 0.78 * ((a_ - lo) + p * (b_ - a_)) / max(1, hi - lo)))
@@ -741,25 +1563,31 @@ def _run_job(job):
 
     # The ad breaks and static screens of the whole video, found once. It reads the video end to end,
     # so it is done here rather than for each clip, and only when asked for.
-    statics = quality.static_ranges(job.get("source_path") or "") if config.SKIP_STATIC else []
+    statics = [] if uncut else (quality.static_ranges(job.get("source_path") or "") if config.SKIP_STATIC else [])
     for bi, (a, b) in enumerate(blocks):
+        stop.check()
         if bi < done_blocks:
             continue                      # transcribed and checked by the AI before the restart
         shift = a / 16000
         where = f" (minute {round((a - lo) / 16000 / 60)} of {round(span / 60)})" if len(blocks) > 1 else ""
         if yt:
-            _set(job, stage="Reading the transcript" + where)
+            _set(job, stage="Р§РёС‚Р°РµРј С‚СЂР°РЅСЃРєСЂРёРїС‚" + where)
             bw = [dict(w, s=round(w["s"] - shift, 2), e=round(w["e"] - shift, 2)) for w in yt[0] if a / 16000 <= w["s"] < b / 16000]
         else:
-            _set(job, stage="Writing the transcript" + where)
+            _set(job, stage="РџРёС€РµРј С‚СЂР°РЅСЃРєСЂРёРїС‚" + where)
             now_on[0] = bi
             hear(bi)
             hear(bi + 1)
             bw = heard.pop(bi).result()
+        stop.check()
         _set(job, progress=max(job["progress"], 0.14 + 0.78 * (b - lo) / max(1, hi - lo)))
         words += [dict(w, s=round(w["s"] + shift, 2), e=round(w["e"] + shift, 2)) for w in bw]
         (d / "words.json").write_text(json.dumps(words), encoding="utf-8")
-        _set(job, stage="Finding the best moments" + where, word_count=len(words))
+        if uncut:
+            job["done_blocks"] = bi + 1
+            save(job)
+            continue
+        _set(job, stage="РС‰РµРј Р»СѓС‡С€РёРµ РјРѕРјРµРЅС‚С‹" + where, word_count=len(words))
         left = int(o["max_clips"]) - len(job["clips"])
         if left <= 0 or len(bw) < 8:
             job["done_blocks"] = bi + 1
@@ -767,8 +1595,13 @@ def _run_job(job):
             continue
         quota = max(1, math.ceil(left / (len(blocks) - bi)))
         s0 = int((a - lo) / 16000)
-        found, ai = brain.find_clips(bw, db[s0: s0 + int((b - a) / 16000) + 1], (b - a) / 16000, job["title"],
-                                     job["uploader"], quota, int(o["min_len"]), int(o["max_len"]), notes.append, game=game)
+        n_sec = int((b - a) / 16000) + 1
+        found, ai = brain.find_clips(bw, db[s0: s0 + n_sec], (b - a) / 16000, job["title"],
+                                     job["uploader"], quota, int(o["min_len"]), int(o["max_len"]), notes.append, game=game,
+                                     min_score=65 if o.get("pick_quality") == "strict" else 40,
+                                     loud_stats=loud_stats,
+                                     motion=(motion[s0: s0 + n_sec] if motion is not None else None))
+        stop.check()
         tokens += ai.get("tokens", 0)
         model = ai.get("model") or model
         if ai.get("note"):
@@ -785,12 +1618,19 @@ def _run_job(job):
                 else:
                     keep.append(c)
             found = keep
+        if found and job["clips"]:       # a moment that spans a block edge must not be clipped twice
+            existing = [{"start": c["start"], "end": c["end"]} for c in job["clips"]]
+            found = [c for c in found if not brain._overlaps(c["start"] + shift, c["end"] + shift, existing)]
         for c in found:
+            stop.check()
             c.update(id=f"clip{len(job['clips']) + 1:02d}", start=round(c["start"] + shift, 2),
                      end=round(c["end"] + shift, 2), style=o["style"], layout=o["layout"],
+                     template=o.get("template", "standard"),
+                     caption_size=o.get("caption_size", 100),
+                     caption_x=o.get("caption_x"), caption_y=o.get("caption_y"), caption_scale=o.get("caption_scale", 1.0),
+                     volume=job.get("edit_volume", 100), muted=bool(job.get("edit_muted")),
                      captions=o.get("captions", True), status="queued", version=0)
-            if o.get("hook_text"):        # the person's own big text, on every clip, in place of the AI's
-                c["hook"] = o["hook_text"]
+            c["hook"] = clip_hook(c.get("hook"), o)   # the person's own line, the AI's hook, or nothing
             if o.get("description_text"):  # ...and their own description, exactly as written
                 c["description"], c["fixed_description"] = o["description_text"], True
             else:                          # no description of their own: 3 to 5 fitting hashtags go at the end of the AI's
@@ -806,9 +1646,34 @@ def _run_job(job):
         job["ai"] = {"model": model, "tokens": tokens, "note": "", "log": notes[-5:]}
         job["done_blocks"] = bi + 1       # a restart from here on carries on with the next part
         save(job)
+    if uncut and not job["clips"]:
+        _set(job, stage="РЎРѕР·РґР°С‘Рј РїРѕР»РЅРѕРµ РІРёРґРµРѕ" if whole else "Cutting the video into parts", progress=0.92)
+        ranges = [(round(lo / 16000, 2), round(hi / 16000, 2))] if whole else _split_ranges(lo / 16000, hi / 16000, parts)
+        for i, (start, end) in enumerate(ranges):
+            stop.check()
+            c = {"id": f"clip{len(job['clips']) + 1:02d}", "start": start, "end": end,
+                 "title": "Full video" if whole else f"Part {i + 1}",
+                 "hook": clip_hook("", o),
+                 "description": o.get("description_text") or "", "hashtags": [], "score": 0,
+                 "reason": "The whole video, with no cuts" if whole else f"Part {i + 1} of {len(ranges)}",
+                 "style": o["style"], "layout": o["layout"],
+                 "caption_size": o.get("caption_size", 100),
+                 "caption_x": o.get("caption_x"), "caption_y": o.get("caption_y"), "caption_scale": o.get("caption_scale", 1.0),
+                 "captions": o.get("captions", True) and not audio_broken,
+                 "volume": job.get("edit_volume", 100), "muted": bool(job.get("edit_muted")),
+                 "template": o.get("template", "standard"), "part": True, "silent": audio_broken,
+                 "status": "queued", "version": 0}
+            if whole:
+                c["whole"] = True
+            if o.get("description_text"):
+                c["fixed_description"] = True
+            job["clips"].append(c)
+            futures.append((renders.submit(ctx.bind(make), c, list(words)), c))
+        save(job)
     if futures:
-        _set(job, stage="Finishing the clips", progress=max(job["progress"], 0.92))
+        _set(job, stage="Р—Р°РІРµСЂС€Р°РµРј РєР»РёРїС‹", progress=max(job["progress"], 0.92))
     _wait_for_clips(job, futures, began, renders._max_workers)
+    stop.check()
     if exact:           # keep our own words for the clips in the saved transcript, so editing a clip later uses them
         for a_s, b_s, tw in exact.values():
             words = [w for w in words if not a_s <= w["s"] < b_s] + tw
@@ -819,9 +1684,22 @@ def _run_job(job):
     fetch.shutdown(wait=False)
     del audio
     clips = job["clips"]
-    job["ai"] = {"model": model, "tokens": tokens, "log": notes[-5:],
-                 "note": "The AI was unavailable, so clips were picked by loudness only." if clips and not model else ""}
-    stage = "Done" if clips else "Done, but nothing clip-worthy was found"
+    if uncut:
+        made = "parts" if split else "full video"
+        if audio_broken:
+            note = f"The sound in this video can't be read, so the {made} has no captions."
+        elif audio_partial:
+            note = f"The sound is damaged in a few seconds; those seconds are silent in the {made}."
+        else:
+            note = ""
+        job["ai"] = {"model": "", "tokens": 0, "log": [], "note": note}
+    else:
+        job["ai"] = {"model": model, "tokens": tokens, "log": notes[-5:],
+                     "note": "The AI was unavailable, so clips were picked by loudness only." if clips and not model else ""}
+        if audio_partial and not job["ai"]["note"]:
+            job["ai"]["note"] = "The sound is damaged in a few seconds; those seconds are silent in the clips."
+    stage = "Р“РѕС‚РѕРІРѕ" if clips else "Р“РѕС‚РѕРІРѕ, РЅРѕ РґРѕСЃС‚РѕР№РЅС‹С… РјРѕРјРµРЅС‚РѕРІ РЅРµ РЅР°Р№РґРµРЅРѕ"
+    stop.check()
     _set(job, status="done", stage=stage, progress=1.0, took=round(time.time() - t0))
     try:
         from . import notices
@@ -843,11 +1721,18 @@ def _worker(quick_only=False):
                 traceback.print_exc()
             continue
         job = _jobs.get(a)
-        if not job:
+        if not job or (kind == "job" and job.get("status") == "cancelled"):
             if kind == "job":
                 _q.done()
             continue
+        with _lock:
+            work = _tokens.get(a)
+            mine = work is None
+            if mine:
+                work = _tokens[a] = stop.Token()
+            _active[a] = _active.get(a, 0) + 1
         token = ctx._uid.set(job["user"])  # everything this job does runs as its owner
+        made = stop.set_token(work)
         try:
             if kind == "job":
                 _run_job(job)
@@ -857,17 +1742,44 @@ def _worker(quick_only=False):
                 if clip.get("captions", True):
                     words = json.loads((Path(job["dir"]) / "words.json").read_text(encoding="utf-8"))
                 render_one(job, clip, words)
+        except stop.Stopped:
+            if kind == "job":
+                for c in job["clips"]:
+                    if c.get("status") in ("queued", "rendering"):
+                        c.update(status="error", error="Stopped by you.")
+                _set(job, status="cancelled", stage="РћСЃС‚Р°РЅРѕРІР»РµРЅРѕ РІР°РјРё", error=None)
+                creators.log(job["creator"], f"Video stopped by you: {job.get('title')}")
+            else:
+                try:
+                    clip = next(c for c in job["clips"] if c["id"] == cid)
+                    clip.update(status="error", error="Stopped by you.")
+                    save(job)
+                except (StopIteration, KeyError):
+                    pass
         except Exception as e:  # noqa: BLE001
-            (Path(job["dir"]) / "error.log").write_text(traceback.format_exc(), encoding="utf-8")
+            try:
+                (Path(job["dir"]) / "error.log").write_text(traceback.format_exc(), encoding="utf-8")
+            except OSError:
+                pass
             if kind == "job":
                 for c in job["clips"]:
                     if c.get("status") in ("queued", "rendering"):
                         c.update(status="error", error="The video stopped before this clip was made.")
-                _set(job, status="error", error=safe.friendly(e), stage="Stopped")
+                _set(job, status="error", error=safe.friendly(e), stage="РћСЃС‚Р°РЅРѕРІР»РµРЅРѕ")
                 creators.log(job["creator"], f"Video failed: {safe.friendly(e)[:200]}")
         finally:
+            stop.reset_token(made)
             ctx._uid.reset(token)
+            with _lock:
+                if mine:
+                    _tokens.pop(a, None)
+                left = _active.get(a, 1) - 1
+                if left > 0:
+                    _active[a] = left
+                else:
+                    _active.pop(a, None)
             if kind == "job":
+                _drop_executors(a)
                 _q.done()
 
 
@@ -891,3 +1803,4 @@ def start():
         threading.Thread(target=_worker, daemon=True).start()
     threading.Thread(target=_worker, args=(True,), daemon=True).start()   # re-making a single clip never waits behind whole videos
     threading.Thread(target=_live_worker, daemon=True).start()
+    threading.Thread(target=_trash_worker, daemon=True).start()          # removes folders a stopped worker held open

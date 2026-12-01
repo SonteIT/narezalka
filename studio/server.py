@@ -1,10 +1,11 @@
-"""PeakCut web server. Run with:  python -m studio.server
+"""narezalka web server. Run with:  python -m studio.server
 
 Public pages:  /  /login  /signup          The app:  /app  (signed-in users only)
 Everything under /api, /media and /oauth needs a session, except /api/auth/* and /api/public."""
 import contextlib
 import hashlib
 import hmac
+import io
 import ipaddress
 import json
 import os
@@ -23,7 +24,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 
 from . import admin as admins
 from . import account, load
-from . import (accounts, ai, alerts, auth, config, creators, ctx, db, jobs, live, media, posting,
+from . import (accounts, ai, alerts, auth, baits, config, creators, ctx, db, jobs, live, media, posting,
                profiles, render, safe, transcribe, usage)
 
 from . import tools as _tools  # noqa: E402
@@ -36,7 +37,7 @@ def _quiet(fn):
         print(f"  {e}", flush=True)
 
 
-app = FastAPI(title="PeakCut", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="narezalka", docs_url=None, redoc_url=None, openapi_url=None)
 WEB = config.ROOT / "web"
 OPEN = ("/api/auth/", "/pub/", "/api/public", "/auth/google/", "/auth/verify", "/brand/", "/assets/", "/healthz", "/favicon.ico", "/robots.txt", "/sitemap.xml")
 PAGES = {"/": "landing.html", "/login": "auth.html", "/signup": "auth.html", "/reset": "reset.html",
@@ -65,6 +66,7 @@ def _startup():
             f.unlink()
         except OSError:
             pass
+    _insert_sweep()                                       # inserts chosen for a batch that never started
     render.install_fonts()
     if _tools.missing():
         print("\n  " + _tools.HELP + "\n", flush=True)
@@ -75,7 +77,7 @@ def _startup():
     live.start()
     posting.start()
     from . import updates
-    updates.start()                  # looks for a newer PeakCut every minute, in the background
+    updates.start()                  # looks for a newer narezalka every minute, in the background
 
 
 # ================================================================ the gate: who is asking, and are they allowed
@@ -103,11 +105,30 @@ class Gate:
             # Only the upload may be big. Everything else is a small form, and is cut off at 256 KB whatever its
             # headers claim, so nobody can fill the server's memory by posting junk (signed in or not).
             piece = method == "PUT" and path.startswith("/api/upload/")
-            cap = ((min(config.MAX_UPLOAD_MB, config.UPLOAD_PART_MB) if piece else config.MAX_UPLOAD_MB) + 8) * 1024 * 1024 \
-                if path == "/api/upload" or piece else 256 * 1024
+            bait = method == "POST" and path == "/api/baits"
+            overlay = method == "POST" and (path == "/api/overlays" or (path.startswith("/api/jobs/") and path.endswith("/overlay")))
+            job_insert = method == "POST" and path.startswith("/api/jobs/") and path.endswith("/insertion")
+            insert_upload = method == "POST" and path == "/api/insertion"
+            if path == "/api/upload":
+                cap = (config.MAX_UPLOAD_MB + 8) * 1024 * 1024
+            elif piece:
+                cap = (min(config.MAX_UPLOAD_MB, config.UPLOAD_PART_MB) + 8) * 1024 * 1024
+            elif bait:
+                cap = (config.MAX_BAIT_MB + 8) * 1024 * 1024
+            elif overlay:
+                cap = (config.OVERLAY_MAX_MB + 2) * 1024 * 1024
+            elif job_insert or insert_upload:
+                cap = (config.INSERT_MAX_MB + 4) * 1024 * 1024
+            else:
+                cap = 256 * 1024
             try:
                 if int(req.headers.get("content-length") or 0) > cap:
-                    return await deny(413, f"That file is too big. The limit is {config.MAX_UPLOAD_MB} MB." if path == "/api/upload" else "That request is too large.")
+                    if overlay:
+                        return await deny(413, f"Картинка слишком большая. Предел — {config.OVERLAY_MAX_MB} МБ.")
+                    if job_insert or insert_upload:
+                        return await deny(413, f"Видео слишком большое. Предел — {config.INSERT_MAX_MB} МБ.")
+                    limit = config.MAX_BAIT_MB if bait else config.MAX_UPLOAD_MB
+                    return await deny(413, f"That file is too big. The limit is {limit} MB." if path == "/api/upload" or bait else "Запрос слишком большой.")
             except ValueError:
                 return await deny(400, "Bad request.")
             seen, inner_receive = 0, receive
@@ -118,7 +139,7 @@ class Gate:
                 if m["type"] == "http.request":
                     seen += len(m.get("body", b""))
                     if seen > cap:
-                        raise HTTPException(413, "That request is too large.")
+                        raise HTTPException(413, "Запрос слишком большой.")
                 return m
 
         is_open = path in PAGES or any(path.startswith(p) for p in OPEN)
@@ -133,7 +154,7 @@ class Gate:
             # must have been asked for by its real address (a number, "localhost", or the address in settings),
             # so another website cannot reach it through a made-up name that points at this machine.
             if not _own_address(req.headers.get("host", "")):
-                return await deny(403, "Open PeakCut by its own address.")
+                return await deny(403, "Open narezalka by its own address.")
             if path == "/" or path == "/reset" or path.startswith("/auth/"):
                 return await deny(303, "", redirect="/app")
             if path.startswith("/api/auth/") and path != "/api/auth/me":
@@ -150,7 +171,7 @@ class Gate:
         if not user and not is_open:
             if path == "/app" or path.startswith("/app/"):
                 return await deny(401, "", redirect="/login")
-            return await deny(401, "Please sign in.")
+            return await deny(401, "Войдите в аккаунт.")
         if user and path in ("/login", "/signup"):
             return await deny(303, "", redirect="/app")
         scope.setdefault("state", {})["user"] = user
@@ -250,7 +271,7 @@ def _from_cdn(addr: str) -> bool:
     return any(ip in n for n in _CDN_RANGES)
 
 
-# Private and local addresses: the only places a reverse proxy in front of PeakCut can sit.
+# Private and local addresses: the only places a reverse proxy in front of narezalka can sit.
 _PROXY_CIDRS = ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "169.254.0.0/16",
                 "::1/128", "fc00::/7", "fe80::/10")
 _PROXY_RANGES = [ipaddress.ip_network(r) for r in _PROXY_CIDRS]
@@ -299,7 +320,7 @@ def _ip(request: Request) -> str:
 
 
 def _from_here(req, must_say=False) -> bool:
-    """Did this change come from PeakCut's own page, and not from another website?
+    """Did this change come from narezalka's own page, and not from another website?
 
     The browser's own answer is trusted first: it marks every request "same-origin" or not, and a web page cannot
     fake that mark. Comparing the page's address with the address the request arrived at is only the fallback,
@@ -314,7 +335,7 @@ def _from_here(req, must_say=False) -> bool:
 
 
 def _own_address(host: str) -> bool:
-    """Is this the address PeakCut is really reached by? A number (127.0.0.1, 192.168.1.20), "localhost", or the
+    """Is this the address narezalka is really reached by? A number (127.0.0.1, 192.168.1.20), "localhost", or the
     host in PEAKCUT_PUBLIC_URL."""
     import ipaddress
     name = host.strip().lower()
@@ -342,7 +363,7 @@ def _admin(request: Request):
 
 def _need_verified():
     if not auth.is_verified(ctx.uid()):
-        raise HTTPException(403, "Confirm your email first. We sent you a link when you signed up; you can send a new one from the banner at the top.")
+        raise HTTPException(403, "Сначала подтвердите почту. Мы отправили ссылку при регистрации; новую можно отправить из баннера сверху.")
 
 
 # ================================================================ pages
@@ -398,9 +419,9 @@ def reset_page():
 
 
 LEGAL = {
-    "privacy": ("Privacy Policy", "How PeakCut collects, uses and protects your data, including Google user data, cookies and your privacy rights."),
-    "terms": ("Terms of Service", "The terms for using PeakCut, the AI clipping tool for streams and videos: accounts, availability and liability."),
-    "acceptable-use": ("Acceptable Use Policy", "What you may and may not do with PeakCut, the AI stream clipping tool."),
+    "privacy": ("Privacy Policy", "How narezalka collects, uses and protects your data, including Google user data, cookies and your privacy rights."),
+    "terms": ("Terms of Service", "The terms for using narezalka, the AI clipping tool for streams and videos: accounts, availability and liability."),
+    "acceptable-use": ("Acceptable Use Policy", "What you may and may not do with narezalka, the AI stream clipping tool."),
 }
 
 
@@ -415,9 +436,9 @@ def legal_page(request: Request):
     contact = config.CONTACT_EMAIL
     who = (f'<a href="mailto:{_h.escape(contact)}">{_h.escape(contact)}</a>' if contact
            else "the contact details on our website")
-    name = _h.escape(config.LEGAL_NAME or "PeakCut")
+    name = _h.escape(config.LEGAL_NAME or "narezalka")
     law = (f"the laws of {_h.escape(config.LEGAL_COUNTRY)}" if config.LEGAL_COUNTRY
-           else "the laws of the country where PeakCut's operator is established")
+           else "the laws of the country where narezalka's operator is established")
     out = (_LEGAL_HTML or (WEB / "legal.html").read_text(encoding="utf-8"))
     for k, v in {"{{CONTACT}}": who, "{{PAGE}}": page, "{{PAGE_PATH}}": page, "{{SITE}}": _h.escape(config.PUBLIC_URL),
                  "{{NAME}}": name, "{{LAW}}": law, "{{TITLE}}": title, "{{DESC}}": desc}.items():
@@ -498,13 +519,13 @@ def signup(request: Request, body: dict = Body(...)):
 def resend_verification(request: Request):
     u = _me(request)
     if not u:
-        raise HTTPException(401, "Please sign in.")
+        raise HTTPException(401, "Войдите в аккаунт.")
     if auth.is_verified(u.id):
         return {"verified": True}
     try:
         auth.throttle("verify:" + u.id, 3, 900)
     except auth.AuthError:
-        raise HTTPException(429, "We've sent a few already. Check your spam folder, or try again in 15 minutes.")
+        raise HTTPException(429, "Мы уже отправили несколько писем. Проверьте спам или попробуйте через 15 минут.")
     from . import mailer
     return {"sent": auth.send_verify(u), "mail_ready": mailer.ready()}
 
@@ -569,7 +590,7 @@ def me(request: Request):
 @app.post("/api/auth/password")
 def change_password(request: Request, body: dict = Body(...)):
     if not _me(request):
-        raise HTTPException(401, "Please sign in.")
+        raise HTTPException(401, "Войдите в аккаунт.")
     try:
         auth.throttle("pw:" + _me(request).id, 6, 600)
         auth.change_password(_me(request).id, str(body.get("current", "")), str(body.get("new", "")),
@@ -603,6 +624,16 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
 
 
 # ================================================================ app status
+def _model_state() -> dict:
+    """The speech model downloads by itself on a fresh install; the page shows how far it has got."""
+    try:
+        from . import fetch_model
+        return {"ready": fetch_model.ready(), "doing": bool(fetch_model.state["doing"]),
+                "percent": int(fetch_model.state["percent"]), "error": fetch_model.state["error"]}
+    except Exception:  # noqa: BLE001 - a broken model must never break the page
+        return {"ready": True, "doing": False, "percent": 0, "error": ""}
+
+
 @app.get("/api/status")
 def status(request: Request):
     from . import notices
@@ -611,14 +642,75 @@ def status(request: Request):
     return {"user": auth.public(me_), "update": updates.latest() if me_.is_admin else None, "accounts": config.ACCOUNTS, "disk_full": load.disk_full(), "no_ffmpeg": bool(_tools.missing()), "links": {"repo": config.REPO_URL, "follow": config.FOLLOW_URL}, "ai": usage.brief(), "unread": notices.unread(),
             "tour": not accounts.settings()["tour_done"],
             "youtube": accounts.youtube_ready(), "connect": {p: accounts.can_connect(p) for p in accounts.PLATFORM_NAMES}, "max_upload_mb": config.MAX_UPLOAD_MB, "upload_part_mb": config.UPLOAD_PART_MB, "max_batch": config.MAX_ACTIVE_JOBS_PER_USER,
+            "max_bait_mb": config.MAX_BAIT_MB, "max_bait_sec": config.MAX_BAIT_SEC, "max_baits": config.MAX_BAITS,
+            "max_overlay_mb": config.OVERLAY_MAX_MB, "model": _model_state(),
+            "download_dir": config.DOWNLOAD_DIR if not config.ACCOUNTS else "",
             "styles": {k: v["label"] for k, v in render.STYLES.items()}, "layouts": render.LAYOUTS}
+
+
+# ================================================================ bait library
+@app.get("/api/baits")
+def list_baits():
+    return {"baits": baits.list_baits()}
+
+
+@app.post("/api/baits")
+def upload_bait(file: UploadFile = File(...)):
+    _need_verified()
+    _quota()
+    _throttle("bait:" + ctx.uid(), 100, 600)
+    name = re.sub(r"[^\w.\- ]", "_", Path(file.filename or "bait.mp4").name)[:120]
+    ext = Path(name).suffix.lower()
+    if ext not in VIDEO_TYPES:
+        raise HTTPException(400, "Загрузите видеофайл (mp4, mov, mkv или webm).")
+    updir = config.TMP_DIR / "uploads"
+    updir.mkdir(exist_ok=True)
+    tmp = updir / f"{os.urandom(8).hex()}{ext}"
+    limit, size = config.MAX_BAIT_MB * 1024 * 1024, 0
+    try:
+        with tmp.open("wb") as f:
+            while chunk := file.file.read(4 * 1024 * 1024):
+                size += len(chunk)
+                if size > limit:
+                    raise HTTPException(413, f"Файл слишком большой. Предел — {config.MAX_BAIT_MB} МБ.")
+                f.write(chunk)
+        try:
+            added = baits.add(tmp, name)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        except RuntimeError as e:
+            raise HTTPException(400, safe.friendly(e, 250))
+        except OSError:
+            raise HTTPException(507, "Не хватило места, чтобы сохранить видео. Удалите что-нибудь и попробуйте снова.")
+    finally:
+        tmp.unlink(missing_ok=True)
+    _disk.pop(ctx.uid(), None)
+    return added
+
+
+@app.delete("/api/baits/{bid}")
+def delete_bait(bid: str):
+    try:
+        baits.delete(bid)
+    except FileNotFoundError:
+        raise HTTPException(404, "Видео не найдено")
+    return {"ok": True}
+
+
+@app.get("/api/baits/{bid}/thumb")
+def bait_thumb(bid: str):
+    try:
+        f = baits.thumb_path(bid)
+    except FileNotFoundError:
+        raise HTTPException(404, "Видео не найдено")
+    return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=300"})
 
 
 # ================================================================ videos
 def _job_or_404(jid: str):
     job = jobs.get(jid) if re.fullmatch(r"[\w\-]{8,60}", jid) else None
     if not job:
-        raise HTTPException(404, "No such video")
+        raise HTTPException(404, "Видео не найдено")
     return job
 
 
@@ -627,7 +719,7 @@ def _job_slots():
     if tools.missing():
         raise HTTPException(503, tools.HELP)
     if jobs.busy_count() >= config.MAX_ACTIVE_JOBS_PER_USER:
-        raise HTTPException(429, f"You already have {config.MAX_ACTIVE_JOBS_PER_USER} videos in progress. Wait for one to finish.")
+        raise HTTPException(429, f"У вас уже {config.MAX_ACTIVE_JOBS_PER_USER} видео в работе. Дождитесь окончания одного.")
 
 
 _create_lock = threading.Lock()      # "do I have a free slot?" and "take it" happen together, so bursts cannot slip past the limit
@@ -652,7 +744,7 @@ def _quota():
                     pass
         got = _disk[uid] = (time.time(), total)
     if got[1] > config.MAX_USER_GB * 1e9:
-        raise HTTPException(507, "Your storage is full. Delete some older videos to make room.")
+        raise HTTPException(507, "Хранилище заполнено. Удалите старые видео, чтобы освободить место.")
 
 
 def _throttle(key, limit, window, msg="Too many requests at once. Wait a moment."):
@@ -665,7 +757,7 @@ def _throttle(key, limit, window, msg="Too many requests at once. Wait a moment.
 def _lookup(fn, *a):
     """Run a preview lookup, unless the server is already doing as many as it should."""
     if not _lookups.acquire(blocking=False):
-        raise HTTPException(429, "Lots of people are looking things up right now. Try again in a few seconds.")
+        raise HTTPException(429, "Сейчас многие что-то ищут. Попробуйте через несколько секунд.")
     try:
         return fn(*a)
     finally:
@@ -719,15 +811,69 @@ def get_job(jid: str):
     return jobs.public(_job_or_404(jid))
 
 
+@app.get("/api/jobs/{jid}/source")
+def job_source(jid: str, clip: str = "", original: bool = False):
+    """The original (or the clip's own piece) for the editor's preview. Only its owner can read it."""
+    job = _job_or_404(jid)
+    if clip:
+        c = next((c for c in job.get("clips", []) if c["id"] == clip), None)
+        if c and c.get("src") and Path(c["src"]).is_file():
+            return FileResponse(c["src"], headers={"Cache-Control": "private, max-age=60"})
+    path = job.get("source_original") if original else job.get("source_path")
+    if not path or not Path(path).is_file():
+        path = job.get("source_path")           # no untouched original (an older video): the working copy will do
+    if not path or not Path(path).is_file():
+        raise HTTPException(404, "Оригинальное видео больше не здесь. Измените один из его клипов.")
+    return FileResponse(path, headers={"Cache-Control": "private, max-age=60"})
+
+
+@app.post("/api/jobs/{jid}/reclip")
+def reclip(jid: str, body: dict = Body(...)):
+    """Edit this video's original and start a new clipping run from that edited version. The old video stays."""
+    job = _job_or_404(jid)
+    _video_writable(job)
+    src = job.get("source_original") or job.get("source_path")
+    if not src or not Path(src).is_file():
+        raise HTTPException(404, "Оригинальное видео больше не здесь, поэтому его нельзя изменить.")
+    _need_verified()
+    _quota()
+    _throttle("reclip:" + ctx.uid(), 20, 600, "That's a lot of edits in a short time. Wait a few minutes.")
+    try:
+        edit = jobs.clean_edit(body.get("edit") or {})
+    except (ValueError, TypeError) as e:
+        raise HTTPException(400, str(e))
+    if not edit:
+        raise HTTPException(400, "В редакторе ничего не изменено.")
+    name = Path(src).name or "video.mp4"
+    with _create_lock:
+        _job_slots()
+        new = jobs.create({"type": "file", "path": "", "name": name}, job.get("options") or {},
+                          enqueue=False, creator=job.get("creator"), edit=edit)
+        try:
+            ext = Path(src).suffix or ".mp4"
+            dest = Path(new["dir"]) / ("source" + ext)
+            shutil.copyfile(src, dest)
+        except OSError:
+            jobs.delete(new["id"])
+            raise HTTPException(507, "Не хватило места, чтобы подготовить изменённое видео. Удалите старые видео.")
+    new["source"]["path"] = str(dest)
+    new["source_path"] = str(dest)
+    new["title"] = (job.get("title") or name) + " (edited)"
+    new["uploader"] = job.get("uploader") or ""
+    jobs.save(new)
+    jobs.enqueue(new)
+    return jobs.public(new)
+
+
 @app.get("/api/preview")
 def link_preview(request: Request, url: str = ""):
     url = url.strip()[:500]
     if not media.site_allowed(url):
-        raise HTTPException(400, "Paste a full link to a YouTube, Twitch or Kick video.")
+        raise HTTPException(400, "Вставьте полную ссылку на видео YouTube, Twitch или Kick.")
     try:
         auth.throttle(f"preview:{_me(request).id}", 12, 60)
     except auth.AuthError:
-        raise HTTPException(429, "Too many links at once. Wait a moment.")
+        raise HTTPException(429, "Слишком много ссылок сразу. Подождите немного.")
     try:
         return _lookup(media.preview, url)
     except media.YouTubeBlocked as e:
@@ -737,7 +883,7 @@ def link_preview(request: Request, url: str = ""):
     except HTTPException:
         raise
     except Exception:
-        raise HTTPException(422, "Couldn't open that video. Check the link is public and complete.")
+        raise HTTPException(422, "Не удалось открыть видео. Проверьте, что ссылка публичная и полная.")
 
 
 @app.post("/api/jobs")
@@ -747,44 +893,63 @@ def create_from_link(body: dict = Body(...)):
     _throttle("newjob:" + ctx.uid(), 30, 600)
     url = str(body.get("url", "")).strip()[:500]
     if not media.site_allowed(url):
-        raise HTTPException(400, "Paste a full link to a YouTube, Twitch or Kick video.")
+        raise HTTPException(400, "Вставьте полную ссылку на видео YouTube, Twitch или Kick.")
     try:
         media.check_youtube(url)          # YouTube is refusing us right now: say so, rather than queue a job that fails
     except media.YouTubeBlocked as e:
         raise HTTPException(503, str(e))
     creator = str(body.get("creator") or "") or None
     if creator and not creators.get(creator):
-        raise HTTPException(404, "No such creator")
+        raise HTTPException(404, "Автор не найден")
+    insert = str(body.get("insert") or "")[:40]
+    if insert:
+        _insertion_get(insert)
     try:
         with _create_lock:
             _job_slots()
-            job = jobs.create({"type": "url", "url": url, "name": url}, body.get("options") or {}, creator=creator)
+            job = jobs.create({"type": "url", "url": url, "name": url}, body.get("options") or {}, enqueue=False, creator=creator)
     except (ValueError, TypeError) as e:
-        raise HTTPException(400, str(e) if isinstance(e, ValueError) else "Those options aren't valid.")
+        raise HTTPException(400, str(e) if isinstance(e, ValueError) else "Эти параметры недопустимы.")
+    try:
+        _attach_insertion(job, insert)
+    except HTTPException:
+        jobs.delete(job["id"])
+        raise
+    _attach_overlay(job, body.get("options") or {})
     seen = media._PREVIEWS.get(url)  # already looked up while the user was typing: show it straight away
     if seen:
         job.update(title=seen["title"], uploader=seen["uploader"], duration=seen["duration"])
         if media.save_thumb(jobs.job_dir(job["id"]), url=url):
             job["thumb"] = True
         jobs.save(job)
+    jobs.enqueue(job)
     return jobs.public(job)
 
 
 @app.post("/api/upload")
-def create_from_file(file: UploadFile = File(...), options: str = Form("{}"), creator: str = Form("")):
+def create_from_file(file: UploadFile = File(...), options: str = Form("{}"), creator: str = Form(""),
+                     insert: str = Form(""), edit: str = Form("")):
     _need_verified()
     _job_slots()
     name = re.sub(r"[^\w.\- ]", "_", Path(file.filename or "video.mp4").name)[:120]
     ext = Path(name).suffix.lower()
     if ext not in VIDEO_TYPES:
-        raise HTTPException(400, "Upload a video file (mp4, mov, mkv or webm).")
+        raise HTTPException(400, "Загрузите видеофайл (mp4, mov, mkv или webm).")
     if creator and not creators.get(creator):
-        raise HTTPException(404, "No such creator")
+        raise HTTPException(404, "Автор не найден")
+    insert = (insert or "")[:40]
+    if insert:
+        _insertion_get(insert)
     try:
         opts = json.loads(options)
         opts = opts if isinstance(opts, dict) else {}
     except ValueError:
         opts = {}
+    try:
+        edit_opts = json.loads(edit) if edit else {}
+        edit_opts = jobs.clean_edit(edit_opts) if edit_opts else {}
+    except (ValueError, TypeError):
+        raise HTTPException(400, "Эти настройки редактора недопустимы.")
     updir = config.TMP_DIR / "uploads"
     updir.mkdir(exist_ok=True)
     tmp = updir / f"{os.urandom(8).hex()}{ext}"
@@ -794,20 +959,28 @@ def create_from_file(file: UploadFile = File(...), options: str = Form("{}"), cr
             while chunk := file.file.read(4 * 1024 * 1024):
                 size += len(chunk)
                 if size > limit:
-                    raise HTTPException(413, f"That file is too big. The limit is {config.MAX_UPLOAD_MB} MB.")
+                    raise HTTPException(413, f"Файл слишком большой. Предел — {config.MAX_UPLOAD_MB} МБ.")
                 f.write(chunk)
         try:
             with _create_lock:
                 _job_slots()
-                job = jobs.create({"type": "file", "path": str(tmp), "name": name}, opts, enqueue=False, creator=creator or None)
+                job = jobs.create({"type": "file", "path": str(tmp), "name": name}, opts, enqueue=False,
+                                  creator=creator or None, edit=edit_opts)
         except (ValueError, TypeError):
-            raise HTTPException(400, "Those options aren't valid.")
+            raise HTTPException(400, "Эти параметры недопустимы.")
         _disk.pop(ctx.uid(), None)
         dest = jobs.job_dir(job["id"]) / ("source" + ext)
         shutil.move(str(tmp), dest)
     finally:
         tmp.unlink(missing_ok=True)
     job["source"]["path"] = str(dest)
+    job["source_path"] = str(dest)
+    try:
+        _attach_insertion(job, insert)
+    except HTTPException:
+        jobs.delete(job["id"])
+        raise
+    _attach_overlay(job, opts)
     jobs.enqueue(job)
     return jobs.public(job)
 
@@ -861,13 +1034,13 @@ def _up_sweep():
 def _up_get(upid: str) -> dict:
     """The upload, only if it belongs to whoever is asking."""
     if not _UP_ID.fullmatch(upid or ""):
-        raise HTTPException(404, "No such upload")
+        raise HTTPException(404, "Загрузка не найдена")
     try:
         meta = json.loads((_up_root() / f"up-{upid}" / "meta.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        raise HTTPException(404, "This upload has expired. Start it again.")
+        raise HTTPException(404, "Загрузка устарела. Начните заново.")
     if meta.get("user") != ctx.uid():
-        raise HTTPException(404, "No such upload")
+        raise HTTPException(404, "Загрузка не найдена")
     return meta
 
 
@@ -880,22 +1053,26 @@ def upload_start(body: dict = Body(...)):
     name = re.sub(r"[^\w.\- ]", "_", Path(str(body.get("name") or "video.mp4")).name)[:120]
     ext = Path(name).suffix.lower()
     if ext not in VIDEO_TYPES:
-        raise HTTPException(400, "Upload a video file (mp4, mov, mkv or webm).")
+        raise HTTPException(400, "Загрузите видеофайл (mp4, mov, mkv или webm).")
     size = body.get("size")
     if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
-        raise HTTPException(400, "Bad file size.")
+        raise HTTPException(400, "Неверный размер файла.")
     if size > config.MAX_UPLOAD_MB * 1024 * 1024:
-        raise HTTPException(413, f"That file is too big. The limit is {config.MAX_UPLOAD_MB} MB.")
+        raise HTTPException(413, f"Файл слишком большой. Предел — {config.MAX_UPLOAD_MB} МБ.")
     if _disk.get(ctx.uid(), (0, 0))[1] + size > config.MAX_USER_GB * 1e9:
-        raise HTTPException(507, "There isn't room for this file in your storage. Delete some older videos to make room.")
+        raise HTTPException(507, "В хранилище не хватает места для файла. Удалите старые видео.")
     creator = str(body.get("creator") or "")
     if creator and not creators.get(creator):
-        raise HTTPException(404, "No such creator")
+        raise HTTPException(404, "Автор не найден")
+    insert = str(body.get("insert") or "")[:40]
+    if insert:
+        _insertion_get(insert)
     opts = body.get("options") if isinstance(body.get("options"), dict) else {}
     try:
         jobs.clean_options(opts)                 # refused now rather than after the whole file has been sent
+        edit = jobs.clean_edit(body.get("edit") or {}) if body.get("edit") else {}
     except (ValueError, TypeError):
-        raise HTTPException(400, "Those options aren't valid.")
+        raise HTTPException(400, "Эти параметры недопустимы.")
     _up_sweep()
     mine = 0
     for d in _up_root().glob("up-*"):
@@ -904,13 +1081,13 @@ def upload_start(body: dict = Body(...)):
         except (OSError, ValueError):
             pass
     if mine >= config.MAX_ACTIVE_JOBS_PER_USER:
-        raise HTTPException(429, f"You already have {mine} uploads in progress. Let one finish first.")
+        raise HTTPException(429, f"У вас уже {mine} загрузок в работе. Дайте одной закончиться.")
     part = config.UPLOAD_PART_MB * 1024 * 1024
     upid = os.urandom(12).hex()
     d = _up_root() / f"up-{upid}"
     d.mkdir()
     meta = {"user": ctx.uid(), "name": name, "ext": ext, "size": size, "part": part, "parts": -(-size // part),
-            "options": opts, "creator": creator, "t": time.time()}
+            "options": opts, "creator": creator, "insert": insert, "edit": edit, "t": time.time()}
     (d / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     return {"id": upid, "part": part, "parts": meta["parts"]}
 
@@ -919,7 +1096,7 @@ def upload_start(body: dict = Body(...)):
 async def upload_part(request: Request, upid: str, n: int):
     meta = await run_in_threadpool(_up_get, upid)
     if not 0 <= n < meta["parts"]:
-        raise HTTPException(400, "No such piece.")
+        raise HTTPException(400, "Часть не найдена.")
     want = meta["part"] if n < meta["parts"] - 1 else meta["size"] - meta["part"] * (meta["parts"] - 1)
     d = _up_root() / f"up-{upid}"
     tmp = d / f"{n:05d}.{os.urandom(4).hex()}.tmp"
@@ -929,10 +1106,10 @@ async def upload_part(request: Request, upid: str, n: int):
             async for chunk in request.stream():
                 got += len(chunk)
                 if got > want:
-                    raise HTTPException(400, "That piece is the wrong size.")
+                    raise HTTPException(400, "У части неверный размер.")
                 await run_in_threadpool(f.write, chunk)
         if got != want:
-            raise HTTPException(400, "That piece is the wrong size.")
+            raise HTTPException(400, "У части неверный размер.")
         tmp.replace(d / f"{n:05d}.part")           # sending a piece again simply replaces it
     finally:
         tmp.unlink(missing_ok=True)
@@ -946,20 +1123,20 @@ def upload_finish(upid: str):
     d = _up_root() / f"up-{upid}"
     with _up_lock:                                    # two "finish" calls for one upload make one video, not two
         if not (d / "meta.json").is_file():
-            raise HTTPException(404, "This upload has expired. Start it again.")
+            raise HTTPException(404, "Загрузка устарела. Начните заново.")
         parts = [d / f"{i:05d}.part" for i in range(meta["parts"])]
         missing = [i for i, p in enumerate(parts) if not p.is_file()]
         if missing:
-            raise HTTPException(409, f"Piece {missing[0] + 1} of {meta['parts']} has not arrived yet.")
+            raise HTTPException(409, f"Часть {missing[0] + 1} из {meta['parts']} ещё не пришла.")
         if sum(p.stat().st_size for p in parts) != meta["size"]:
-            raise HTTPException(400, "The pieces do not add up to the file.")
+            raise HTTPException(400, "Части не складываются в целый файл.")
         try:
             with _create_lock:
                 _job_slots()
                 job = jobs.create({"type": "file", "path": "", "name": meta["name"]}, meta["options"], enqueue=False,
-                                  creator=meta["creator"] or None)
+                                  creator=meta["creator"] or None, edit=meta.get("edit") or {})
         except (ValueError, TypeError):
-            raise HTTPException(400, "Those options aren't valid.")
+            raise HTTPException(400, "Эти параметры недопустимы.")
         dest = jobs.job_dir(job["id"]) / ("source" + meta["ext"])
         try:
             with dest.open("wb") as out:
@@ -968,10 +1145,17 @@ def upload_finish(upid: str):
                         shutil.copyfileobj(src, out, 4 * 1024 * 1024)
         except OSError:
             jobs.delete(job["id"])
-            raise HTTPException(507, "There wasn't room to save this file. Delete some older videos and try again.")
+            raise HTTPException(507, "Не хватило места, чтобы сохранить файл. Удалите старые видео и попробуйте снова.")
         shutil.rmtree(d, ignore_errors=True)
     _disk.pop(ctx.uid(), None)
     job["source"]["path"] = str(dest)
+    job["source_path"] = str(dest)
+    try:
+        _attach_insertion(job, str(meta.get("insert") or ""))
+    except HTTPException:
+        jobs.delete(job["id"])
+        raise
+    _attach_overlay(job, meta.get("options") or {})
     jobs.enqueue(job)
     return jobs.public(job)
 
@@ -983,14 +1167,348 @@ def upload_cancel(upid: str):
     return {"ok": True}
 
 
+# ---------------------------------------------------------------- a banner chosen before the video is made
+_OVERLAY_ID = re.compile(r"[0-9a-f]{16}")
+OVERLAY_TYPES = {".gif", ".png", ".webp", ".jpg", ".jpeg"}
+
+
+def _overlay_dir() -> Path:
+    d = config.user_dir(ctx.uid()) / "overlays"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _overlay_file(oid: str):
+    if not _OVERLAY_ID.fullmatch(oid or ""):
+        return None
+    try:
+        for p in _overlay_dir().glob(oid + ".*"):
+            if p.suffix.lower() in OVERLAY_TYPES and p.is_file():
+                return p
+    except OSError:
+        pass
+    return None
+
+
+def _overlay_sweep():
+    """Banners are only needed while a batch is being made; a day is plenty and keeps the folder small."""
+    try:
+        cutoff = time.time() - 24 * 3600
+        for p in _overlay_dir().iterdir():
+            try:
+                if p.is_file() and p.stat().st_mtime < cutoff:
+                    p.unlink(missing_ok=True)
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
+def _attach_overlay(job, options) -> bool:
+    """Copy the banner chosen while making the video into its folder. A broken banner never stops the clips."""
+    spec = (options or {}).get("overlay") if isinstance(options, dict) else None
+    if not isinstance(spec, dict):
+        return False
+    src = _overlay_file(str(spec.get("id") or ""))
+    if not src:
+        return False
+    target = Path(job["dir"]) / ("overlay" + src.suffix.lower())
+    try:
+        shutil.copyfile(src, target)
+        jobs.set_overlay(job, {"x": spec.get("x", .66), "y": spec.get("y", .06),
+                               "w": spec.get("w", .3), "h": spec.get("h", .16)},
+                         file=target.name, name=str(spec.get("name") or src.name)[:120])
+        return True
+    except (OSError, ValueError):
+        target.unlink(missing_ok=True)
+        return False
+
+
+@app.post("/api/overlays")
+async def upload_overlay(file: UploadFile = File(...)):
+    """Keep a banner for the videos made right after this upload (one banner can go on a whole batch)."""
+    _need_verified()
+    _throttle("ovup:" + ctx.uid(), 60, 600)
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in OVERLAY_TYPES:
+        raise HTTPException(400, "Баннер должен быть GIF, PNG, WebP или JPG.")
+    limit = config.OVERLAY_MAX_MB * 1024 * 1024
+    data = await file.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(413, f"Баннер слишком большой. Максимум {config.OVERLAY_MAX_MB} МБ.")
+    try:
+        from PIL import Image
+        with Image.open(io.BytesIO(data)) as im:
+            im.verify()
+    except Exception:  # noqa: BLE001
+        raise HTTPException(400, "Не удалось прочитать баннер. Попробуйте GIF, PNG, WebP или JPG.")
+    oid = os.urandom(8).hex()
+    try:
+        _overlay_sweep()
+        (_overlay_dir() / f"{oid}{ext}").write_bytes(data)
+    except OSError:
+        raise HTTPException(507, "Не хватает места, чтобы сохранить баннер.")
+    return {"id": oid, "name": Path(file.filename or "banner").name[:120], "ext": ext}
+
+
+# ================================================================ picture and insert over the clips
+def _video_writable(job):
+    if job["status"] in ("queued", "running", "live") or any(
+            c.get("status") in ("queued", "rendering") for c in job["clips"]):
+        raise HTTPException(409, "Видео ещё создаётся. Попробуйте, когда закончится.")
+
+
+@app.post("/api/jobs/{jid}/overlay")
+async def add_overlay(jid: str, file: UploadFile = File(...), x: float = Form(0.66), y: float = Form(0.06),
+                      w: float = Form(0.30), h: float = Form(0.16)):
+    """A picture laid over every clip of this video, wherever the rectangle is on the frame."""
+    job = _job_or_404(jid)
+    _video_writable(job)
+    _throttle("overlay:" + ctx.uid(), 30, 600)
+    try:
+        rect = jobs.clean_overlay({"x": x, "y": y, "w": w, "h": h})
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    ext = Path(file.filename or "").suffix.lower().lstrip(".")
+    if ext not in ("gif", "png", "webp", "jpg", "jpeg"):
+        raise HTTPException(400, "Выберите анимированный GIF, PNG или WebP.")
+    limit = config.OVERLAY_MAX_MB * 1024 * 1024
+    data = await file.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(413, f"Картинка слишком большая. Предел — {config.OVERLAY_MAX_MB} МБ.")
+    try:
+        from PIL import Image
+        with Image.open(io.BytesIO(data)) as im:
+            im.verify()
+    except Exception:  # noqa: BLE001
+        raise HTTPException(400, "narezalka не может прочитать эту картинку. Попробуйте GIF, PNG или WebP.")
+    d = Path(job["dir"])
+    target, tmp = d / f"overlay.{ext}", d / f"overlay.{ext}.tmp"
+    try:
+        tmp.write_bytes(data)
+        tmp.replace(target)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise HTTPException(507, "Сейчас не хватает места, чтобы сохранить картинку.")
+    old = (job.get("overlay") or {}).get("file")
+    if old and old != target.name:
+        (d / old).unlink(missing_ok=True)
+    try:
+        jobs.set_overlay(job, rect, file=target.name, name=Path(file.filename or "GIF").name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return jobs.public(job)
+
+
+@app.put("/api/jobs/{jid}/overlay")
+def move_overlay(jid: str, body: dict = Body(...)):
+    job = _job_or_404(jid)
+    _video_writable(job)
+    _throttle("overlay:" + ctx.uid(), 30, 600, "That's a lot of GIF changes in a short time. Wait a minute.")
+    if not (job.get("overlay") or {}).get("file"):
+        raise HTTPException(404, "Сначала добавьте картинку.")
+    try:
+        jobs.set_overlay(job, body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return jobs.public(job)
+
+
+@app.delete("/api/jobs/{jid}/overlay")
+def remove_overlay(jid: str):
+    job = _job_or_404(jid)
+    _video_writable(job)
+    _throttle("overlay:" + ctx.uid(), 30, 600, "That's a lot of GIF changes in a short time. Wait a minute.")
+    if not jobs.clear_overlay(job):
+        raise HTTPException(404, "У этого видео нет картинки.")
+    return jobs.public(job)
+
+
+@app.put("/api/jobs/{jid}/captions")
+def place_captions(jid: str, body: dict = Body(...)):
+    """Move and size the captions of every clip of this video."""
+    job = _job_or_404(jid)
+    _video_writable(job)
+    _throttle("captions:" + ctx.uid(), 30, 600, "That's a lot of caption changes in a short time. Wait a minute.")
+    try:
+        jobs.set_caption_place(job, body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return jobs.public(job)
+
+
+@app.post("/api/jobs/{jid}/insertion")
+async def add_insertion(jid: str, file: UploadFile = File(...)):
+    """A short video played over a frozen, blurred frame once every minute of every clip of this video."""
+    job = _job_or_404(jid)
+    _video_writable(job)
+    _throttle("insertion:" + ctx.uid(), 10, 600, "That's a lot of insert changes in a short time. Wait a minute.")
+    ext = Path(file.filename or "").suffix.lower().lstrip(".")
+    if ext not in ("mp4", "mov", "webm", "mkv", "m4v"):
+        raise HTTPException(400, "Выберите видеофайл (MP4, MOV, WebM или MKV).")
+    limit = config.INSERT_MAX_MB * 1024 * 1024
+    data = await file.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(413, f"Видео слишком большое. Предел — {config.INSERT_MAX_MB} МБ.")
+    d = Path(job["dir"])
+    target, tmp = d / f"insert.{ext}", d / f"insert.{ext}.tmp"
+    try:
+        tmp.write_bytes(data)
+        info = media.probe(tmp, audio=False)
+        if float(info.get("duration") or 0) < 0.2:
+            raise ValueError("That video is too short to use.")
+        tmp.replace(target)
+    except ValueError as e:
+        tmp.unlink(missing_ok=True)
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        tmp.unlink(missing_ok=True)
+        raise HTTPException(400, safe.friendly(e, 300))
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise HTTPException(507, "Сейчас не хватает места, чтобы сохранить видео.")
+    old = (job.get("insertion") or {}).get("file")
+    if old and old != target.name:
+        (d / old).unlink(missing_ok=True)
+    try:
+        jobs.set_insertion(job, target.name, Path(file.filename or "Video").name, info["duration"],
+                           info["width"], info["height"], bool(info.get("audio")))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return jobs.public(job)
+
+
+@app.delete("/api/jobs/{jid}/insertion")
+def remove_insertion(jid: str):
+    job = _job_or_404(jid)
+    _video_writable(job)
+    _throttle("insertion:" + ctx.uid(), 10, 600, "That's a lot of insert changes in a short time. Wait a minute.")
+    if not jobs.clear_insertion(job):
+        raise HTTPException(404, "У этого видео нет вставки.")
+    return jobs.public(job)
+
+
+# ---------------------------------------------------------------- an insert chosen before the video is sent
+_INS_ID = re.compile(r"[0-9a-f]{24}")
+INSERT_IDLE_SEC = 6 * 3600
+
+
+def _insert_root() -> Path:
+    d = config.TMP_DIR / "insertions"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _insert_sweep():
+    cutoff = time.time() - INSERT_IDLE_SEC
+    for f in _insert_root().glob("*"):
+        try:
+            if f.stat().st_mtime < cutoff:
+                f.unlink()
+        except OSError:
+            pass
+
+
+def _insertion_get(insert_id: str) -> tuple:
+    """The uploaded insert and its details, only if it is still there and belongs to whoever is asking."""
+    if not _INS_ID.fullmatch(str(insert_id or "")):
+        raise HTTPException(404, "Выберите видео для вставки снова: срок хранения истёк.")
+    d = _insert_root()
+    try:
+        meta = json.loads((d / f"{insert_id}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise HTTPException(404, "Выберите видео для вставки снова: срок хранения истёк.")
+    if meta.get("user") != ctx.uid():
+        raise HTTPException(404, "Выберите видео для вставки снова: срок хранения истёк.")
+    f = d / f"{insert_id}.{meta.get('ext') or 'mp4'}"
+    if not f.is_file():
+        raise HTTPException(404, "Выберите видео для вставки снова: срок хранения истёк.")
+    return f, meta
+
+
+def _attach_insertion(job, insert_id: str):
+    """Put a copy of the chosen insert inside the video's own folder, before the video is worked on."""
+    if not insert_id:
+        return
+    src, meta = _insertion_get(insert_id)
+    dest = jobs.job_dir(job["id"]) / f"insert{src.suffix}"
+    try:
+        shutil.copyfile(src, dest)
+    except OSError:
+        raise HTTPException(507, "Не хватило места, чтобы сохранить видео для вставки.")
+    try:
+        jobs.set_insertion(job, dest.name, meta.get("name") or "Video", float(meta.get("duration") or 0),
+                           int(meta.get("width") or 0), int(meta.get("height") or 0), bool(meta.get("audio", True)))
+    except ValueError as e:
+        dest.unlink(missing_ok=True)
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/insertion")
+def upload_insertion(file: UploadFile = File(...)):
+    """The short video played over a frozen, blurred frame every minute of each clip."""
+    _need_verified()
+    _quota()
+    _throttle("insertup:" + ctx.uid(), 30, 600)
+    ext = Path(file.filename or "").suffix.lower().lstrip(".")
+    if ext not in ("mp4", "mov", "webm", "mkv", "m4v"):
+        raise HTTPException(400, "Выберите видеофайл (MP4, MOV, WebM или MKV).")
+    d = _insert_root()
+    _insert_sweep()
+    iid = os.urandom(12).hex()
+    target, tmp = d / f"{iid}.{ext}", d / f"{iid}.{ext}.tmp"
+    limit, size = config.INSERT_MAX_MB * 1024 * 1024, 0
+    try:
+        with tmp.open("wb") as out:
+            while chunk := file.file.read(4 * 1024 * 1024):
+                size += len(chunk)
+                if size > limit:
+                    raise HTTPException(413, f"Видео слишком большое. Предел — {config.INSERT_MAX_MB} МБ.")
+                out.write(chunk)
+        info = media.probe(tmp, audio=False)
+        if float(info.get("duration") or 0) < 0.1:
+            raise ValueError("That video is too short to use.")
+        tmp.replace(target)
+    except HTTPException:
+        tmp.unlink(missing_ok=True)
+        raise
+    except ValueError as e:
+        tmp.unlink(missing_ok=True)
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        tmp.unlink(missing_ok=True)
+        raise HTTPException(400, safe.friendly(e, 300))
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise HTTPException(507, "Сейчас не хватает места, чтобы сохранить видео.")
+    meta = {"user": ctx.uid(), "name": Path(file.filename or "Video").name[:120], "ext": ext,
+            "duration": round(float(info["duration"]), 3), "width": int(info["width"]), "height": int(info["height"]),
+            "audio": bool(info.get("audio")), "t": time.time()}
+    (d / f"{iid}.json").write_text(json.dumps(meta), encoding="utf-8")
+    return {"id": iid, "name": meta["name"], "duration": meta["duration"], "width": meta["width"],
+            "height": meta["height"], "audio": meta["audio"]}
+
+
+@app.get("/media/{jid}/overlay")
+def overlay_file(jid: str):
+    job = _job_or_404(jid)
+    ov = job.get("overlay") or {}
+    f = Path(job["dir"]) / str(ov.get("file") or "")
+    if not ov.get("file") or not f.is_file():
+        raise HTTPException(404)
+    kind = {"gif": "image/gif", "png": "image/png", "webp": "image/webp",
+            "jpg": "image/jpeg", "jpeg": "image/jpeg"}.get(f.suffix.lower().lstrip("."), "application/octet-stream")
+    return FileResponse(f, media_type=kind, headers={"Cache-Control": "private, max-age=300"})
+
+
 @app.post("/api/jobs/{jid}/clips/{cid}/render")
 def rerender(jid: str, cid: str, body: dict = Body(...)):
     job = _job_or_404(jid)
     clip = next((c for c in job["clips"] if c["id"] == cid), None)
     if not clip:
-        raise HTTPException(404, "No such clip")
+        raise HTTPException(404, "Клип не найден")
     if job["status"] in ("queued", "running") or clip.get("status") in ("queued", "rendering"):
-        raise HTTPException(409, "This clip is still being made. Try again when it has finished.")
+        raise HTTPException(409, "Клип ещё создаётся. Попробуйте, когда закончится.")
     _throttle("render:" + ctx.uid(), 20, 600, "That's a lot of re-makes in a short time. Wait a few minutes.")
     try:
         jobs.request_render(jid, cid, body)
@@ -999,12 +1517,23 @@ def rerender(jid: str, cid: str, body: dict = Body(...)):
     return jobs.public(job)
 
 
+@app.post("/api/jobs/{jid}/cancel")
+def cancel_job(jid: str):
+    """Stop making this video at once, whatever stage it is at. Clips already made are kept."""
+    job = _job_or_404(jid)
+    if job["status"] == "live" or jid in live.SESSIONS:
+        raise HTTPException(409, "Это запись. Остановите запись.")
+    if not jobs.cancel(jid):
+        raise HTTPException(400, "Это видео сейчас не создаётся.")
+    return jobs.public(job)
+
+
 @app.delete("/api/jobs/{jid}")
 def delete_job(jid: str):
     job = _job_or_404(jid)
-    if job["status"] in ("queued", "running", "live") or jid in live.SESSIONS:
-        raise HTTPException(409, "This is still being worked on. Stop it or wait for it to finish first.")
-    jobs.delete(jid)
+    if job["status"] == "live" or jid in live.SESSIONS:
+        raise HTTPException(409, "Это запись. Сначала остановите запись.")
+    jobs.delete(jid)         # a video still being made is stopped first, and its folder is cleared as it lets go
     return {"ok": True}
 
 
@@ -1022,7 +1551,7 @@ def delete_clip(jid: str, cid: str):
     _job_or_404(jid)
     try:
         if not account.delete_clip(jid, cid):
-            raise HTTPException(404, "No such clip")
+            raise HTTPException(404, "Клип не найден")
     except account.Busy as e:
         raise HTTPException(409, str(e))
     return {"ok": True}
@@ -1033,7 +1562,7 @@ def bulk_delete(body: dict = Body(...)):
     _throttle("bulkdel:" + ctx.uid(), 30, 600)
     vids = [x for x in (body.get("videos") if isinstance(body.get("videos"), list) else [])[:300]
             if isinstance(x, str) and re.fullmatch(r"[\w\-]{8,60}", x)]
-    return account.delete_many(vids, _pairs(body.get("clips")))
+    return account.delete_many(vids, _pairs(body.get("clips")), cancel=True)
 
 
 @app.get("/api/clips.zip")
@@ -1050,15 +1579,57 @@ def clips_zip(ids: str = ""):
                         headers={"Cache-Control": "private, no-store"}, background=BackgroundTask(lambda: f.unlink(missing_ok=True)))
 
 
+@app.post("/api/clips/save")
+def save_clips(body: dict = Body(...)):
+    """Save finished clips into the folder from PEAKCUT_DOWNLOAD_DIR. Only in the local, single-person mode:
+    on a server with accounts on, everyone would otherwise write into the same folder."""
+    if config.ACCOUNTS:
+        raise HTTPException(403, "Сохранение в папку доступно только в локальном режиме без входа.")
+    raw = (config.DOWNLOAD_DIR or "").strip()
+    if not raw:
+        raise HTTPException(400, "Папка для сохранения не задана. Укажите PEAKCUT_DOWNLOAD_DIR в .env.")
+    target = Path(raw).expanduser()
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        raise HTTPException(507, f"Не удалось открыть папку {target}. Проверьте путь и права.")
+    if not target.is_dir():
+        raise HTTPException(400, f"{target} — это не папка.")
+    _throttle("save:" + ctx.uid(), 120, 600)
+    pairs = _pairs(body.get("clips"))
+    saved, seen = [], set()
+    for jid, cid in dict.fromkeys(pairs):
+        job = jobs.get(jid)
+        clip = next((c for c in (job or {}).get("clips", []) if c["id"] == cid and c.get("status") == "done"), None)
+        if not clip or not clip.get("file"):
+            continue
+        src = Path(job["dir"]) / "clips" / Path(str(clip["file"])).name
+        if not src.is_file():
+            continue
+        base = account.clip_title_name(clip, cid)
+        name, n = f"{base}.mp4", 2
+        while name.lower() in seen or (target / name).exists():
+            name, n = f"{base} ({n}).mp4", n + 1
+        seen.add(name.lower())
+        try:
+            shutil.copyfile(src, target / name)
+        except OSError:
+            raise HTTPException(507, f"Не удалось сохранить {name} в {target}. Проверьте место на диске.")
+        saved.append(name)
+    if not saved:
+        raise HTTPException(404, "Среди выбранных нет готовых клипов.")
+    return {"saved": saved, "folder": str(target)}
+
+
 @app.delete("/api/creators/{cid}")
 def delete_creator(cid: str):
     _throttle("cdel:" + ctx.uid(), 30, 600)
     try:
-        r = account.delete_creator(cid)
+        r = account.delete_creator(cid, cancel=True)
     except account.Busy as e:
         raise HTTPException(409, str(e))
     if not r.get("ok"):
-        raise HTTPException(404, "No such creator")
+        raise HTTPException(404, "Автор не найден")
     return r
 
 
@@ -1068,9 +1639,9 @@ def delete_my_account(request: Request, body: dict = Body(...)):
     happen by a stray click or a request the person did not mean to make."""
     me_ = _me(request)
     if str(body.get("confirm") or "").strip().lower() != me_.email.lower():
-        raise HTTPException(400, "Type your email address exactly to confirm.")
+        raise HTTPException(400, "Введите адрес почты точно, чтобы подтвердить.")
     try:
-        account.delete_account(me_.id)
+        account.delete_account(me_.id, cancel=True)
     except account.Busy as e:
         raise HTTPException(409, str(e))
     resp = JSONResponse({"ok": True})
@@ -1100,15 +1671,15 @@ def _channel_ok(body: dict):
     links = [str(body.get("channel") or "").strip()]
     chs = body.get("channels")
     if chs is not None and not isinstance(chs, dict):
-        raise HTTPException(400, "Bad channel list.")
+        raise HTTPException(400, "Неверный список каналов.")
     for plat, url in (chs or {}).items():
         url = str(url or "").strip()
         if url and creators.platform_key(url) != plat:
-            raise HTTPException(400, f"That link isn't a {plat.title()} channel.")
+            raise HTTPException(400, f"Эта ссылка не является каналом {plat.title()}.")
         links.append(url)
     for ch in links:
         if ch and not media.site_allowed(live.normalize(ch)):
-            raise HTTPException(400, "Channel links must be from YouTube, Twitch or Kick.")
+            raise HTTPException(400, "Ссылки на каналы должны быть с YouTube, Twitch или Kick.")
 
 
 @app.get("/api/admin/email-preview")
@@ -1117,7 +1688,7 @@ def email_preview(request: Request, kind: str = "verify"):
     from . import mailer
     _admin(request)
     if kind == "reset":
-        page = mailer.preview("Reset your password", "Someone asked to reset the password for this PeakCut account. If that was you, choose a new one below.",
+        page = mailer.preview("Reset your password", "Someone asked to reset the password for this narezalka account. If that was you, choose a new one below.",
                               "Choose a new password", config.PUBLIC_URL + "/reset?t=example",
                               "The link works for one hour. If you didn't ask for this, ignore this email and your password stays the same.")
     else:
@@ -1131,10 +1702,10 @@ def test_email(request: Request):
     from . import mailer
     me_ = _admin(request)
     if not mailer.ready():
-        raise HTTPException(400, "No email service is set up yet. Add the PEAKCUT_SMTP settings to .env first.")
-    mailer.send(me_.email, "PeakCut test email", "Your emails are working",
-                "This is a test from your PeakCut server. Account emails like this one will now reach people.",
-                "Open PeakCut", config.PUBLIC_URL + "/app", "You can ignore this message.")
+        raise HTTPException(400, "Почта ещё не настроена. Сначала добавьте настройки PEAKCUT_SMTP в .env.")
+    mailer.send(me_.email, "narezalka test email", "Your emails are working",
+                "This is a test from your narezalka server. Account emails like this one will now reach people.",
+                "Open narezalka", config.PUBLIC_URL + "/app", "You can ignore this message.")
     return {"sent_to": me_.email}
 
 
@@ -1147,7 +1718,7 @@ def send_feedback(request: Request, body: dict = Body(...)):
         return feedback.submit(u.id, str(body.get("kind", "")), str(body.get("message", "")),
                                str(body.get("page", "")), str(body.get("context", "")))
     except auth.AuthError:
-        raise HTTPException(429, "You've sent a lot of messages in the last hour. Try again a bit later.")
+        raise HTTPException(429, "Вы отправили много сообщений за последний час. Попробуйте позже.")
     except feedback.Refused as e:
         raise HTTPException(400, str(e))
 
@@ -1196,11 +1767,11 @@ def my_photo(request: Request):
 def channel_preview(request: Request, url: str = ""):
     url = url.strip()[:300]
     if not url or not media.site_allowed(live.normalize(url)):
-        raise HTTPException(400, "Paste a YouTube, Twitch or Kick channel link.")
+        raise HTTPException(400, "Вставьте ссылку на канал YouTube, Twitch или Kick.")
     try:
         auth.throttle(f"chanprev:{_me(request).id}", 12, 60)
     except auth.AuthError:
-        raise HTTPException(429, "Too many lookups at once. Wait a moment.")
+        raise HTTPException(429, "Слишком много проверок сразу. Подождите немного.")
     try:
         return _lookup(profiles.preview, url)
     except ValueError as e:
@@ -1208,7 +1779,7 @@ def channel_preview(request: Request, url: str = ""):
     except HTTPException:
         raise
     except Exception:
-        raise HTTPException(422, "Couldn't open that channel. Check the link.")
+        raise HTTPException(422, "Не удалось открыть канал. Проверьте ссылку.")
 
 
 @app.get("/api/creators/{cid}/avatar")
@@ -1233,7 +1804,7 @@ def list_creators():
 def new_creator(body: dict = Body(...)):
     _channel_ok(body)
     if len(creators.all_creators()) >= config.MAX_CREATORS:
-        raise HTTPException(400, f"This server allows {config.MAX_CREATORS} creators per account.")
+        raise HTTPException(400, f"Этот сервер разрешает {config.MAX_CREATORS} авторов на аккаунт.")
     try:
         c = creators.create(body)
     except ValueError as e:
@@ -1250,7 +1821,7 @@ def edit_creator(cid: str, body: dict = Body(...)):
     try:
         c = creators.update(cid, body)
     except KeyError:
-        raise HTTPException(404, "No such creator")
+        raise HTTPException(404, "Автор не найден")
     except ValueError as e:
         raise HTTPException(400, str(e))
     s = live.active_for(cid)
@@ -1271,7 +1842,7 @@ def go_live(cid: str, body: dict = Body(default={})):
     except ValueError:
         c = None
     if not c:
-        raise HTTPException(404, "No such creator")
+        raise HTTPException(404, "Автор не найден")
     # the stream the user is watching, else where they are live right now, else the channel chosen in Setup
     on_air = [p["channel"] for k, p in (c.get("profiles") or {}).items() if p.get("live") and c["channels"].get(k) == p.get("channel")]
     asked = str((body or {}).get("channel") or "")
@@ -1286,7 +1857,7 @@ def go_live(cid: str, body: dict = Body(default={})):
 def stop_live(jid: str):
     s = live.mine(jid)
     if not s:
-        raise HTTPException(404, "This recording has already ended")
+        raise HTTPException(404, "Эта запись уже закончилась")
     s.stop()
     return {"ok": True}
 
@@ -1295,10 +1866,10 @@ def stop_live(jid: str):
 def clip_now(jid: str, body: dict = Body(...)):
     s = live.mine(jid)
     if not s or s.ended:
-        raise HTTPException(404, "This recording has already ended")
-    _throttle("clipnow:" + ctx.uid(), 6, 60, "Give it a moment: your last clips are still being made.")
+        raise HTTPException(404, "Эта запись уже закончилась")
+    _throttle("clipnow:" + ctx.uid(), 6, 60, "Подождите: ваши последние клипы ещё создаются.")
     if len(s.manual) >= 3:
-        raise HTTPException(429, "Give it a moment: your last clips are still being made.")
+        raise HTTPException(429, "Подождите: ваши последние клипы ещё создаются.")
     try:
         s.clip_last(max(5, min(180, float(body.get("seconds", 30)))))
     except (ValueError, TypeError) as e:
@@ -1348,7 +1919,7 @@ def ai_models(request: Request, body: dict = Body(default={})):
         raise HTTPException(400, str(e))
     except Exception as e:  # noqa: BLE001
         reason = ai.explain(e)
-        raise HTTPException(502, f"The service did not give its list of models. {reason}" if reason else
+        raise HTTPException(502, f"Сервис не вернул список моделей. {reason}" if reason else
                             "The service did not give its list of models. Check the key, or type the model yourself. " + _ai_error(e)[:160])
 
 
@@ -1447,9 +2018,9 @@ def public_clip(token: str):
     return FileResponse(f, media_type="video/mp4", headers={"Cache-Control": "private, no-store"})
 
 
-# ---------------------------------------------------------------- where PeakCut keeps everything (Settings, Storage)
+# ---------------------------------------------------------------- where narezalka keeps everything (Settings, Storage)
 def _on_this_computer(request: Request) -> bool:
-    """Is the person sitting at the computer PeakCut runs on? Only then can a folder window be opened for them."""
+    """Is the person sitting at the computer narezalka runs on? Only then can a folder window be opened for them."""
     host = request.client.host if request.client else ""
     return host in ("127.0.0.1", "::1", "localhost") and not config.env("PEAKCUT_TRUST_PROXY")
 
@@ -1466,11 +2037,11 @@ def storage_open(request: Request):
     from . import storage
     _admin(request)
     if not _on_this_computer(request):
-        raise HTTPException(400, "The folder can only be opened on the computer PeakCut runs on.")
+        raise HTTPException(400, "Папку можно открыть только на компьютере, где работает narezalka.")
     try:
         storage.open_folder()
     except OSError as e:
-        raise HTTPException(500, "Couldn't open the folder: " + safe.friendly(e, 200))
+        raise HTTPException(500, "Не удалось открыть папку: " + safe.friendly(e, 200))
     return {"ok": True}
 
 
@@ -1479,7 +2050,7 @@ def storage_pick(request: Request):
     from . import storage
     _admin(request)
     if not _on_this_computer(request):
-        raise HTTPException(400, "Type the folder's path instead: a folder window can only be shown on the computer PeakCut runs on.")
+        raise HTTPException(400, "Введите путь к папке вручную: окно папки можно показать только на компьютере, где работает narezalka.")
     return {"path": storage.pick_folder()}
 
 
@@ -1530,7 +2101,7 @@ def yt_cookies_put(request: Request, body: dict = Body(...)):
     else:
         rows = [l.split("\t") for l in text.splitlines() if l.strip() and not l.startswith("# ")]
         if len(text) > 1_000_000 or not any(len(r) == 7 and "youtube.com" in r[0] for r in rows):
-            raise HTTPException(400, "That doesn't look like a cookies.txt file with YouTube cookies in it. Export it "
+            raise HTTPException(400, "Это не похоже на cookies.txt с cookies YouTube. Экспортируйте его "
                                      "from a browser signed in to YouTube, with an extension such as \"Get cookies.txt LOCALLY\".")
         text = text if text.startswith("# Netscape") else "# Netscape HTTP Cookie File\n" + text
         f.write_text(text, encoding="utf-8")
@@ -1545,10 +2116,10 @@ def add_posts(body: dict = Body(...)):
     job = jobs.get(str(body.get("job")))
     clip = next((c for c in job["clips"] if c["id"] == body.get("clip")), None) if job else None
     if not clip or clip.get("status") != "done":
-        raise HTTPException(404, "That clip is not ready")
+        raise HTTPException(404, "Клип ещё не готов")
     made = posting.enqueue(job, clip, [str(a) for a in body.get("accounts", [])][:20], now=bool(body.get("now")))
     if not made:
-        raise HTTPException(400, "Nothing was queued. Pick at least one account this clip has not already gone to.")
+        raise HTTPException(400, "Ничего не добавлено в очередь. Выберите хотя бы один аккаунт, куда клип ещё не публиковался.")
     return {"queued": len(made)}
 
 
@@ -1566,7 +2137,7 @@ def post_action(pid: str, action: str):
 @app.post("/api/alerts/test")
 def test_alert():
     if not alerts.configured():
-        raise HTTPException(400, "Save a Discord webhook or Telegram details first.")
+        raise HTTPException(400, "Сначала сохраните webhook Discord или данные Telegram.")
     auth_problem = None
     try:
         auth.throttle("alert:" + ctx.uid(), 10, 600)
@@ -1574,7 +2145,7 @@ def test_alert():
         auth_problem = str(e)
     if auth_problem:
         raise HTTPException(429, auth_problem)
-    problems = alerts.send("PeakCut: test message. Alerts are working.")
+    problems = alerts.send("narezalka: test message. Alerts are working.")
     if problems:
         raise HTTPException(400, "; ".join(problems))
     return {"ok": True}
@@ -1617,13 +2188,13 @@ def admin_delete_user(request: Request, uid: str, body: dict = Body(...)):
     me_ = _admin(request)
     target = auth.get_user(_uid_ok(uid))
     if not target:
-        raise HTTPException(404, "No such account")
+        raise HTTPException(404, "Аккаунт не найден")
     if target.id == me_.id:
-        raise HTTPException(400, "You can't delete your own account from here.")
+        raise HTTPException(400, "Здесь нельзя удалить собственный аккаунт.")
     if str(body.get("confirm") or "").strip().lower() != target.email.lower():
-        raise HTTPException(400, "Type the account's email address exactly to confirm.")
+        raise HTTPException(400, "Введите адрес почты аккаунта точно, чтобы подтвердить.")
     try:
-        account.delete_account(target.id)
+        account.delete_account(target.id, cancel=True)
     except account.Busy as e:
         raise HTTPException(409, str(e))
     with db.engine.begin() as c:
@@ -1632,9 +2203,9 @@ def admin_delete_user(request: Request, uid: str, body: dict = Body(...)):
 
 
 def main():
-    print(f"\n  PeakCut is running:  {config.PUBLIC_URL}\n")
+    print(f"\n  narezalka is running:  {config.PUBLIC_URL}\n")
     if not config.ACCOUNTS and (config.HTTPS or config.HOST not in ("127.0.0.1", "localhost", "::1")):
-        print("  Sign-in is off, so anyone who can reach this address can use PeakCut and its AI key.\n"
+        print("  Sign-in is off, so anyone who can reach this address can use narezalka and its AI key.\n"
               "  On a server other people can reach, set PEAKCUT_ACCOUNTS=1 in .env.\n", flush=True)
     if config.env("PEAKCUT_AUTO_RELOAD") == "1":
         # restart by itself whenever the server code changes (pages in web/ never need a restart)

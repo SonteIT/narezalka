@@ -228,7 +228,7 @@ class Session:
         if m:
             threading.Thread(target=ctx.bind(self._chat), args=(m.group(1).lower(),), daemon=True).start()
 
-    def stop(self, note="Stopped by you"):
+    def stop(self, note="Остановлено вами"):
         """Instant for the user: the card and the creator show as stopped straight away. Clips already being made
         still finish in the background, but nothing new is transcribed or sent to the AI."""
         self.end_note = note
@@ -556,24 +556,27 @@ class Session:
             self.checks += 1
             self.tokens += tok2
         except Exception as e:  # noqa: BLE001
-            sig = []
+            sig = None      # the reaction judge is unavailable: the words judge is trusted on its own
             self.job["ai"]["last_error"] = str(e)[-200:]
         added = 0
+        gap = st["min_gap_min"] * 60
         for c in keep:
-            match = [m for m in sig if m["end"] >= c["start"] - 10 and m["start"] <= c["end"] + 10 and m["score"] >= 50]
+            match = [] if sig is None else [m for m in sig if m["end"] >= c["start"] - 10
+                                            and m["start"] <= c["end"] + 10 and m["score"] >= 50]
             rs = max((m["score"] for m in match), default=0)
-            verdict["reaction"] = rs
+            verdict["reaction"] = rs or None
             both = bool(match)
-            ok = both or (st["decide_mode"] == "either" and c["score"] >= 90) or (must and added == 0)
+            ok = both or sig is None or (st["decide_mode"] == "either" and c["score"] >= 90) or (must and added == 0)
             if not ok:
                 self.rejected += 1
                 self._verdict(verdict, "Reaction judge said no, not clipped")
                 continue
-            if any(abs(c["start"] - k["start"]) < st["min_gap_min"] * 60 for k in self.job["clips"]):
+            if any(c["start"] < k["end"] + gap and k["start"] < c["end"] + gap for k in self.job["clips"]):
                 self._verdict(verdict, "Too close to the last clip")
                 continue
-            why = "Both judges agreed" if both else ("Words judge was very sure" if c["score"] >= 90 and
-                                                     st["decide_mode"] == "either" else "Forced: no clip for a while")
+            why = ("Both judges agreed" if both else "Words judge alone: reaction check unavailable" if sig is None
+                   else "Words judge was very sure" if c["score"] >= 90 and st["decide_mode"] == "either"
+                   else "Forced: no clip for a while")
             c["judges"] = {"words": c["score"], "reaction": rs or None, "why": why}
             c["reason"] = f"{c['reason']} ({why.lower()}.)"
             self._add_clip(c)
@@ -633,9 +636,10 @@ class Session:
     def _add_clip(self, c):
         self.n += 1
         c.update(id=f"clip{self.n:03d}", style=self.settings["style"], layout=self.settings["layout"],
-                 captions=self.job["options"].get("captions", True), status="queued", version=0, made_at=time.time())
-        if self.job["options"].get("hook_text"):      # the person's own big text, in place of the AI's
-            c["hook"] = self.job["options"]["hook_text"]
+                 captions=self.job["options"].get("captions", True), status="queued", version=0, made_at=time.time(),
+                 caption_x=self.job["options"].get("caption_x"), caption_y=self.job["options"].get("caption_y"),
+                 caption_scale=self.job["options"].get("caption_scale", 1.0))
+        c["hook"] = jobs.clip_hook(c.get("hook"), self.job["options"])   # own line, AI hook, or nothing
         if self.job["options"].get("description_text"):
             c["description"], c["fixed_description"] = self.job["options"]["description_text"], True
         else:
@@ -779,7 +783,7 @@ class Session:
                 busy = self._transcribe_step()
                 if not started and self.samples:
                     started = True
-                    self.job.update(status="live", stage="Recording")
+                    self.job.update(status="live", stage="Запись")
                     creators.log(cid, f"Recording started: {self.job['title']}")
                 self._manual_step()
                 # Three ways the AI is asked: on the creator's schedule (every N minutes), and always, when the
@@ -811,7 +815,7 @@ class Session:
             if not busy:
                 time.sleep(2)
         failed = bool(self.job.get("error")) and not started
-        self.job.update(status="error" if failed else "done", stage="Could not record" if failed else self.end_note)
+        self.job.update(status="error" if failed else "done", stage="Не удалось записать" if failed else self.end_note)
         jobs.save(self.job)
         creators.log(cid, f"Recording finished ({self.end_note.lower()}): {len(self.job['clips'])} clips, "
                           f"{round(self.samples / SR / 60)} min" if not failed else f"Recording failed: {self.job['error']}")
@@ -905,7 +909,7 @@ def start_session(creator: dict, url=None) -> dict:
     if active_for(creator["id"]):
         raise ValueError("This creator is already being recorded.")
     if not media.site_allowed(url):
-        raise ValueError("Channel links must be from YouTube, Twitch or Kick.")
+        raise ValueError("Ссылки на каналы должны быть с YouTube, Twitch или Kick.")
     if media.is_youtube(url) and media.youtube_paused():
         raise ValueError(media.YT_BLOCKED.replace("download videos", "record YouTube streams")
                          .replace("Upload the video file instead, or use a Twitch or Kick link. YouTube links",
@@ -913,13 +917,13 @@ def start_session(creator: dict, url=None) -> dict:
     if len(active_mine()) >= config.MAX_LIVE_PER_USER:
         raise ValueError(f"You're already recording {len(active_mine())} streams, the most this server allows at once. Stop one first.")
     if len(active()) >= config.MAX_LIVE_TOTAL or (active() and load.busy()):
-        raise ValueError("PeakCut is recording as many streams as it can right now. Try again in a little while.")
+        raise ValueError("narezalka is recording as many streams as it can right now. Try again in a little while.")
     from . import tools
     if tools.missing():
         raise ValueError(tools.HELP)
     job = jobs.create({"type": "live", "url": url, "name": f"{creator['name']} live"}, {}, enqueue=False,
                       creator=creator["id"], kind="live")
-    job.update(status="live", stage="Connecting to the stream")
+    job.update(status="live", stage="Подключаемся к эфиру")
     jobs.save(job)
     Session(job, creator).start()
     return job
