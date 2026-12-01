@@ -1,10 +1,10 @@
 # narezalka
 
-Turn long videos and live streams into captioned vertical clips, ready to post. Free and open source: run it on
+Turn long videos and live streams into captioned vertical clips, ready to download. Free and open source: run it on
 your own computer or server, with your own AI key.
 
 Paste a YouTube, Twitch or Kick link (or upload a file) and narezalka finds the moments worth clipping, cuts them to
-9:16, adds word-by-word captions and a hook, and can post them to your connected accounts. It can also record a
+9:16, adds word-by-word captions and a hook. It can also record a
 creator's live stream and clip the highlights while the stream is still running.
 
 ## What it does
@@ -15,9 +15,7 @@ creator's live stream and clip the highlights while the stream is still running.
   or flip the picture. The original is left as it is: the edits only shape the version the clips are made from.
 - **Live clipping.** Records a stream into a rolling buffer and clips as it happens, using loudness, chat activity
   and the transcript.
-- **Workspaces per creator.** Channels, clip settings, posting rules and an activity log for each creator you clip.
-- **Posting.** Connect YouTube, Instagram and TikTok in one click, then queue or auto-post finished clips, with
-  spacing and daily caps (see [DEPLOY.md](DEPLOY.md#connecting-youtube-instagram-and-tiktok) for the one-time setup).
+- **Workspaces per creator.** Channels, clip settings and an activity log for each creator you clip.
 - **No sign-in on your own computer.** It opens straight into the dashboard. On a shared server, switch accounts on
   (`NAREZALKA_ACCOUNTS=1`) for email or Google sign-in and an admin dashboard.
 - **Your own AI.** Gemini, OpenAI, Grok, Groq, OpenRouter, Claude, a local model through Ollama, or anything that
@@ -243,8 +241,8 @@ queue tests against it, then removes it. It needs no keys and never touches real
 
 ## Using it responsibly
 
-Clip videos you made, or have permission to use. You are responsible for the rights to what you download, clip and
-post, and for following the terms of the sites you fetch from and post to.
+Clip videos you made, or have permission to use. You are responsible for the rights to what you download and
+clip, and for following the terms of the sites you fetch from.
 
 ## Licence
 

@@ -1385,7 +1385,7 @@ function clipHtml(j, c) {
         ${c.status === "done" ? (S.status.download_dir
           ? `<button class="btn sm icon ghost" data-act="saveclip" data-j="${esc(j.id)}" data-c="${esc(c.id)}" title="Сохранить в ${esc(S.status.download_dir)}" aria-label="Сохранить клип в папку">${ic("down")}</button>`
           : `<a class="btn sm icon ghost" href="${m}${esc(c.file)}?download=1" title="Скачать" aria-label="Скачать">${ic("down")}</a>`) : ""}
-        <button class="btn sm icon ghost" data-act="copy" ${a} title="Скопировать текст поста" aria-label="Скопировать текст поста">${ic("copy")}</button>
+        <button class="btn sm icon ghost" data-act="copy" ${a} title="Скопировать текст клипа" aria-label="Скопировать текст клипа">${ic("copy")}</button>
         ${busyClip ? "" : `<button class="btn sm icon ghost" data-act="delclip" ${a} title="Удалить этот клип" aria-label="Удалить этот клип">${ic("trash")}</button>`}
         <span class="grow"></span>
         ${c.status === "done" ? `<button class="btn sm" data-act="openclip" ${a}>${ic("sliders")}Открыть</button>` : ""}
@@ -2246,7 +2246,7 @@ function drawClipDlg(full) {
         ${ins.has ? `<label class="f">Видео<input value="${esc(ins.name)}${ins.duration ? " · " + fmtLen(ins.duration) : ""}" readonly tabindex="-1"></label>
           <button class="btn primary" data-act="inssave" ${ins.dirty && !vbusy ? "" : "disabled"}>${ic("check")}Сохранить insert on all clips</button>
           <p class="help">${vbusy ? "Дождитесь окончания этого видео, затем вставку можно сохранить." : "Сохранение заново сделает все клипы этого видео с вставкой раз в минуту."}</p>` : ""}
-        <h3>Текст поста</h3>
+        <h3>Текст клипа</h3>
         <label class="f">Заголовок<input data-f="title" value="${esc(c.title)}"></label>
         <label class="f">Описание<textarea data-f="description" rows="2">${esc(c.description)}</textarea></label>
         <button class="btn" data-act="remake">${ic("scissors")}Сохранить и пересоздать клип</button>
@@ -2254,7 +2254,7 @@ function drawClipDlg(full) {
           ${c.status === "done" ? (S.status.download_dir
             ? `<button class="btn" data-act="saveclip" data-j="${j.id}" data-c="${esc(c.id)}">${ic("down")}Сохранить</button>`
             : `<a class="btn" href="${m}${esc(c.file)}?download=1">${ic("down")}Скачать</a>`) : ""}
-          <button class="btn" data-act="copy" data-j="${j.id}" data-c="${esc(c.id)}">${ic("copy")}Скопировать текст поста</button></div>
+          <button class="btn" data-act="copy" data-j="${j.id}" data-c="${esc(c.id)}">${ic("copy")}Скопировать текст клипа</button></div>
       </div></div>`;
   } else if (D.sig !== sig) $("#stage").innerHTML = frameHtml(stage);
   D.sig = sig;
@@ -2790,7 +2790,7 @@ document.addEventListener("click", async e => {
     if (a === "copy") {
       const c = jobOf(d.j).clips.find(x => x.id === d.c);
       const tags = c.fixed_description || c.hashtags_in_description ? "" : (c.hashtags || []).map(h => "#" + h).join(" ");   // already in the description
-      await navigator.clipboard.writeText([c.title, c.description, tags].filter(Boolean).join("\n\n")); return toast("Текст поста скопирован", "ok");
+      await navigator.clipboard.writeText([c.title, c.description, tags].filter(Boolean).join("\n\n")); return toast("Текст клипа скопирован", "ok");
     }
     if (a === "logout") { await api("/api/auth/logout", {method:"POST"}); location.href = "/"; return; }
     if (a === "pwsave") {
