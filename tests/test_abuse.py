@@ -67,7 +67,7 @@ check("google callback without the browser's cookie", anon.get("/auth/google/cal
 
 # ---- caching: a browser that already has the current copy gets "not modified", never a stale or shared private page
 fresh = httpx.Client(base_url=BASE, timeout=60)      # a browser nobody has signed in on
-for path, who in (("/", fresh), ("/login", fresh), ("/app", c), ("/brand/favicon.svg", anon), ("/assets/ascii.js", anon)):
+for path, who in (("/", fresh), ("/login", fresh), ("/app", c), ("/brand/favicon.svg", anon), ("/assets/ui.css", anon)):
     r1 = who.get(path)
     tag = r1.headers.get("etag", "")
     r2 = who.get(path, headers={"If-None-Match": tag})

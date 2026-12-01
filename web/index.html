@@ -254,9 +254,7 @@ label.ck input{accent-color:var(--brand);margin:0}
 
 /* ---------- home hero + composer */
 .hero{position:relative;padding:44px 28px 52px;text-align:center}
-.hero .ga-bg{position:absolute;top:24px;bottom:-40px;left:0;width:100%;pointer-events:none;user-select:none;z-index:0;
-  -webkit-mask-image:linear-gradient(to bottom,transparent 0%,black 14%,black 70%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0%,black 14%,black 70%,transparent 100%)}
-.hero>:not(.ga-bg){position:relative;z-index:2}
+.hero>*{position:relative;z-index:2}
 #view{position:relative;z-index:1}
 .hero h2{font-size:clamp(21px,5.2vw,28px);font-weight:700;letter-spacing:-.03em;color:var(--brand-ink);line-height:1.2;text-wrap:balance}
 .hero>p{color:var(--dim);margin:8px auto 22px;max-width:520px;font-size:15px}
@@ -1106,7 +1104,6 @@ tr:hover>td{background:var(--surface-2)}
 <div class="pop" id="bellpop" role="dialog" aria-label="Уведомления" hidden></div>
 <div class="pop menu" id="acctpop" role="menu" hidden></div>
 
-<script src="/assets/gradient-ascii.js"></script>
 <script>
 /* ============================================================ helpers */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1603,8 +1600,7 @@ function go(v, tab, fromHistory) {
   localStorage.setItem("view", v);
   $("#app").classList.remove("open");
   const view = $("#view");
-  if (window._gaStop) { window._gaStop(); window._gaStop = null; }
-  $("#heroSlot").innerHTML = v === "overview" ? `<section class="hero"><div class="ga-bg" id="appAscii" aria-hidden="true"></div><h2>Что будем клипать сегодня?</h2>
+  $("#heroSlot").innerHTML = v === "overview" ? `<section class="hero"><h2>Что будем клипать сегодня?</h2>
       <p>Вставьте ссылку или перетащите видео. На выходе — короткие клипы с субтитрами.</p><div id="add"></div></section>` : "";
   if (v === "overview") view.innerHTML = `<div id="ov"></div>`;
   else if (v === "library") view.innerHTML = `<div id="add"></div><div id="jobs"></div>`;
@@ -1612,7 +1608,6 @@ function go(v, tab, fromHistory) {
   else if (v === "usage") { view.innerHTML = `<div id="usage"></div>`; loadUsage(); }
   else view.innerHTML = `<div id="stream"></div><div id="cbody"></div>`;   // the live player stays put across tabs: no restart, no rebuffer
   if ($("#add")) drawAdd(v === "overview" ? "hero" : "compact");
-  if (v === "overview" && window.GradientASCII) { try { window._gaStop = GradientASCII($("#appAscii"), {colors: ["#5AC8FA", "#7CC4FF", "#3B8DF8", "#9BD7FF", "#2F81F7"], shape: "horizon", lightMode: false, cellSize: 16, density: 0.8, glyphOpacity: 0.24, gradientOpacity: 0.3, glow: 0.1, grain: 0.06, mouseInteraction: false, clickEffect: "none"}); } catch {} }
   if (v === "settings") drawSettings();
   if (v.startsWith("c:")) setTab(S.ctab);
   $("#main").scrollTo(0, 0); render();

@@ -17,7 +17,6 @@
 <meta name="twitter:title" content="narezalka: клипы с трансляций, пока они ещё в эфире">
 <meta name="twitter:description" content="Клиппинг Twitch, Kick и YouTube. Вертикальные клипы с субтитрами. Бесплатно и с открытым кодом.">
 <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg">
-<link rel="preload" as="image" href="/brand/demo-hype.jpg" fetchpriority="high">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "narezalka", "applicationCategory": "MultimediaApplication", "operatingSystem": "Веб-браузер", "url": "{{SITE}}/", "image": "{{SITE}}/brand/logo.svg", "description": "Бесплатный клипмейкер с открытым кодом: превращает трансляции и видео Twitch, Kick и YouTube в вертикальные клипы с субтитрами для YouTube Shorts, Instagram Reels и TikTok.", "isAccessibleForFree": true, "featureList": ["Нарезает прямые эфиры по ходу", "ИИ выбирает лучшие моменты", "Субтитры по словам", "Вертикальные клипы 9:16", "Twitch, Kick и YouTube", "Публикация в YouTube Shorts и Instagram Reels", "Работает на вашем ключе ИИ"]}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Organization", "name": "narezalka", "url": "{{SITE}}/", "logo": "{{SITE}}/brand/logo.svg"}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "narezalka бесплатна?", "acceptedAnswer": {"@type": "Answer", "text": "Да. narezalka бесплатна и с открытым кодом. Вы запускаете её на своём компьютере или сервере, без планов и платежей."}}, {"@type": "Question", "name": "Какой ИИ она использует?", "acceptedAnswer": {"@type": "Answer", "text": "Ваш собственный. Добавьте ключ API для Gemini, OpenAI, Grok, Claude или OpenRouter либо укажите локальную модель. Расходы на ИИ — между вами и провайдером."}}, {"@type": "Question", "name": "Что будет без ключа ИИ?", "acceptedAnswer": {"@type": "Answer", "text": "narezalka всё равно делает клипы, выбирая самые громкие моменты с речью. Добавьте ключ — и ИИ выберет моменты и напишет хуки и заголовки."}}, {"@type": "Question", "name": "Какие видео подходят лучше всего?", "acceptedAnswer": {"@type": "Answer", "text": "Всё, где люди говорят и реагируют: трансляции, игровые записи, подкасты, интервью. Ссылки могут быть с YouTube, Twitch или Kick, можно загрузить файл. Субтитры пишутся по английской речи."}}, {"@type": "Question", "name": "Какой длины и формы клипы?", "acceptedAnswer": {"@type": "Answer", "text": "Вертикальные 9:16 — форма Shorts, Reels и TikTok. По умолчанию 15–60 секунд, диапазон настраивается. Можно выбрать размытый фон, приближение или центральную обрезку."}}, {"@type": "Question", "name": "Можно ли изменить клип потом?", "acceptedAnswer": {"@type": "Answer", "text": "Да. Откройте клип, обрежьте начало и конец, перепишите хук и заголовок или смените стиль субтитров и раскладку, затем пересоздайте."}}, {"@type": "Question", "name": "Можно клипать любого стримера?", "acceptedAnswer": {"@type": "Answer", "text": "narezalka — инструмент. Вы отвечаете за право нарезать и публиковать чужой контент; большинство клип-программ просят соблюдать правила самого автора."}}]}</script>
@@ -26,7 +25,6 @@
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Inter:wght@300&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/ui.css">
 <script>document.documentElement.classList.add("js")</script>
-<script src="/assets/gradient-ascii.js" defer></script>
 <style>
 :root{--brand:#2F81F7;--brand-hi:#3B8DF8;--ink:#EAF2FF;--soft:#0F2340;--line-b:#1D3A61;--deep:#5AC8FA;
   --frame:#05070B;--frame-2:#0E141C;--frame-text:#E6EDF3;--frame-dim:#8B9BAD;
@@ -87,8 +85,6 @@ header.nav .btn.cta{height:40px;padding:0 18px;border-radius:999px;font-size:15p
 /* ---------- hero */
 .hero{position:relative;overflow:hidden;background:var(--surface);padding:28px 0 0}
 .hero-top{position:relative}
-.ga-bg{position:absolute;top:24px;bottom:-256px;left:50%;width:100vw;transform:translateX(-50%);pointer-events:none;user-select:none;z-index:0;
-  -webkit-mask-image:linear-gradient(to bottom,transparent 0%,black 14%,black 70%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0%,black 14%,black 70%,transparent 100%)}
 .hero-copy{position:relative;z-index:10;max-width:820px;margin:0 auto;padding:0 24px;text-align:center}
 .announce{display:inline-flex;align-items:center;gap:10px;font-size:14px;font-weight:500;color:var(--text);background:var(--surface);border:1px solid var(--line-2);
   padding:6px 8px 6px 14px;border-radius:999px;text-decoration:none;margin-bottom:18px;transition:border-color .15s ease}
@@ -116,26 +112,13 @@ h1 .hl{display:inline-block;background:var(--brand);color:var(--ink);padding:0 .
 .ask .up{height:58px;border-radius:999px;padding:0 22px}
 .notes{display:flex;gap:8px 16px;justify-content:center;flex-wrap:wrap;font-size:13px;color:var(--dim);margin-top:12px}
 .notes span{display:inline-flex;align-items:center;gap:6px}.notes svg{width:16px;height:16px;color:var(--good)}
-.reel{position:relative;z-index:1;display:flex;justify-content:center;align-items:flex-end;gap:16px;margin:28px auto 0;padding:0 24px 44px;max-width:820px}
-.reel figure{margin:0;flex:0 1 165px;display:flex;flex-direction:column;align-items:center;gap:8px}
-.reel figure.mid{flex-basis:190px}
-.phone{position:relative;width:100%;aspect-ratio:9/16;border-radius:22px;overflow:hidden;background:var(--frame);border:6px solid var(--frame)}
-.phone video{width:100%;height:100%;object-fit:cover;display:block;filter:hue-rotate(190deg) saturate(1.12) contrast(1.04)}
-.phone .snd{position:absolute;right:10px;bottom:10px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(5,7,11,.72);color:#fff;
   display:grid;place-items:center;cursor:pointer;transition:background-color .15s ease}
-.phone .snd:hover{background:rgba(5,7,11,.92)}
-.reel figcaption{font-size:14px;color:var(--dim);text-align:center}
-.reel figcaption b{color:var(--ink);font-weight:600}
-.reel-note{position:relative;z-index:1;text-align:center;font-size:13px;color:var(--faint);margin:-40px 0 0;padding-bottom:36px}
 .sized{border-top:1px solid var(--line);position:relative;background:var(--surface)}
 .sized p{text-align:center;font-size:13px;color:var(--faint);padding-top:20px}
 .plats{display:flex;justify-content:center;gap:24px 64px;flex-wrap:wrap;padding:24px 24px 26px}
 .plats>div{display:flex;align-items:center;gap:26px;flex-wrap:wrap;justify-content:center}
 .plats p{font-size:14px;color:var(--faint);margin:0;padding:0}
 .plats span{font-size:20px;font-weight:600;color:var(--dim)}
-.marquee{overflow:hidden;padding:10px 0 22px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
-.marquee div{display:flex;gap:64px;width:max-content;animation:slide 26s linear infinite;font-size:20px;font-weight:600;color:var(--dim);white-space:nowrap}
-@keyframes slide{to{transform:translateX(-50%)}}
 
 /* ---------- open source band */
 .open{background:var(--frame);color:var(--frame-text);padding:56px 0}
@@ -159,8 +142,7 @@ h1 .hl{display:inline-block;background:var(--brand);color:var(--ink);padding:0 .
 .mock{background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r-lg);padding:18px;max-width:440px;width:100%;font-size:14px}
 .step:nth-child(even) .mock{justify-self:end}
 .field.ph{color:var(--faint)}
-.mock.result{display:grid;grid-template-columns:150px 1fr;gap:16px;align-items:center}
-.mock.result video{width:150px;aspect-ratio:9/16;border-radius:var(--r);object-fit:cover;background:var(--frame);display:block}
+.mock.result{display:block}
 .acts{display:flex;flex-direction:column;gap:8px}
 .acts span{display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:var(--r);border:1px solid var(--line);font-weight:500;color:var(--text)}
 .acts span.pri{background:var(--brand);border-color:var(--brand);color:var(--ink)}
@@ -175,17 +157,6 @@ h1 .hl{display:inline-block;background:var(--brand);color:var(--ink);padding:0 .
 .src{display:flex;align-items:center;gap:12px;padding:10px;border-radius:var(--r);background:var(--soft);margin-bottom:14px}
 .src i{width:44px;height:44px;border-radius:var(--r-sm);background:linear-gradient(150deg,#7CC4FF,#2F81F7 55%,#0A1424);flex:none}
 .src b{display:block;font-weight:600;color:var(--ink)}.src span{font-size:12px;color:var(--dim)}
-.prog{display:flex;flex-direction:column;gap:10px;margin-bottom:6px}
-.prog div{display:flex;align-items:center;gap:10px;color:var(--faint)}
-.prog div i{width:18px;height:18px;border-radius:50%;border:2px solid var(--line-2);flex:none;display:grid;place-items:center}
-.in .prog div{animation:tick 6s var(--ease) infinite;animation-delay:calc(var(--i) * .9s)}
-.in .prog div i{animation:tickdot 6s var(--ease) infinite;animation-delay:calc(var(--i) * .9s)}
-@keyframes tick{0%,8%{color:var(--faint)}14%,100%{color:var(--text)}}
-@keyframes tickdot{0%,8%{border-color:var(--line-2);background:transparent}14%,100%{border-color:var(--good);background:var(--good)}}
-.meterbar{height:6px;border-radius:99px;background:var(--muted);overflow:hidden;margin-top:14px}
-.meterbar i{display:block;height:100%;width:0;background:var(--brand);border-radius:99px}
-.in .meterbar i{animation:fillbar 6s var(--ease) infinite}
-@keyframes fillbar{0%{width:4%}75%,100%{width:100%}}
 .cliprow{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
 .cliprow:first-of-type{border-top:0}
 .cliprow .th{width:46px;aspect-ratio:9/16;border-radius:6px;flex:none}
@@ -205,8 +176,6 @@ h1 .hl{display:inline-block;background:var(--brand);color:var(--ink);padding:0 .
 .cell h3{font-size:18px;font-weight:600;letter-spacing:-.02em;color:var(--ink);margin-bottom:8px}
 .cell p{color:var(--dim);font-size:15px;max-width:440px}
 .cell .art{margin-top:auto;background:var(--muted);border-radius:var(--r);padding:18px;min-height:150px;display:flex;flex-direction:column;justify-content:center;gap:10px}
-.caps{display:flex;gap:10px}
-.caps img{flex:1;min-width:0;aspect-ratio:9/16;object-fit:cover;border-radius:var(--r-sm);display:block;background:var(--frame)}
 .flow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .flow span{flex:1 1 120px;display:flex;flex-direction:column;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px;font-weight:600;color:var(--ink);font-size:14px}
 .flow span svg{color:var(--deep)}
@@ -214,15 +183,10 @@ h1 .hl{display:inline-block;background:var(--brand);color:var(--ink);padding:0 .
 .flow span.hot{background:var(--soft);border-color:var(--line-b)}
 .flow>b{color:var(--faint);font-weight:400}.flow>b svg{width:16px;height:16px}
 .ledger span{display:inline-flex;align-items:center;gap:10px;color:var(--text)}.ledger span svg{color:var(--deep)}
-.caps div{flex:1;aspect-ratio:9/12;border-radius:var(--r-sm);display:grid;place-items:end center;padding-bottom:14px;font-weight:800;font-size:13px;color:#fff;letter-spacing:.2px}
-.caps div b{color:#5AC8FA}
 .liverow{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--dim)}
 .livepill{display:inline-flex;align-items:center;gap:6px;background:#E5323F;color:#fff;font-weight:600;font-size:12px;padding:2px 9px;border-radius:999px}
 .livepill i{width:6px;height:6px;border-radius:50%;background:#fff;animation:pulse 1.3s infinite}
 @keyframes pulse{50%{opacity:.3}}
-.eq{display:flex;align-items:flex-end;gap:3px;height:52px}
-.eq i{flex:1;background:var(--brand);border-radius:2px;height:20%;animation:eq 1.6s ease-in-out infinite alternate;animation-delay:calc(var(--i) * -.13s)}
-@keyframes eq{to{height:var(--h)}}
 .ledger{display:flex;flex-direction:column;gap:0;font-size:13px}
 .ledger div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line-2);color:var(--dim)}
 .ledger div:first-child{border-top:0}
@@ -263,7 +227,7 @@ details p{color:var(--dim);margin-top:12px;font-size:16px}
 
 
 @media (max-width:960px){
-  .hero{padding-top:32px}.reel{gap:10px;margin-top:28px}.reel figure:not(.mid){flex-basis:150px}
+  .hero{padding-top:32px}
   header.nav nav{display:none}header.nav .wrap{justify-content:space-between}
   section{padding:48px 0}.open{padding:44px 0}
   .trio,.bento,.faqgrid,.panel{grid-template-columns:1fr}.faqgrid{gap:24px}.panel{padding:26px;gap:24px}
@@ -271,8 +235,8 @@ details p{color:var(--dim);margin-top:12px;font-size:16px}
   .step .no{left:20px;top:26px;transform:translateX(-50%)}
   .step:nth-child(even) .txt{order:0}.step .txt,.step:nth-child(odd) .txt{justify-self:start;max-width:none}.step:nth-child(even) .mock{justify-self:start}
 }
-@media (max-width:560px){.bar{border-radius:var(--r-lg);flex-basis:100%}.bar form{flex-direction:column;align-items:stretch}.bar .btn{width:100%;border-radius:var(--r)}.ask .or{display:none}.ask .up{width:100%;height:50px}header.nav .signin{display:none}.reel figure:not(.mid){display:none}.reel figure.mid{flex-basis:260px}.mock.result{grid-template-columns:110px 1fr}.mock.result video{width:110px}.trio b{font-size:36px}.notes span+span::before{display:none}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}.js .reveal,.js .ledger div{opacity:1;transform:none}.jb .t i{width:var(--v)}.meterbar i{width:70%}}
+@media (max-width:560px){.bar{border-radius:var(--r-lg);flex-basis:100%}.bar form{flex-direction:column;align-items:stretch}.bar .btn{width:100%;border-radius:var(--r)}.ask .or{display:none}.ask .up{width:100%;height:50px}header.nav .signin{display:none}.trio b{font-size:36px}.notes span+span::before{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}.js .reveal,.js .ledger div{opacity:1;transform:none}.jb .t i{width:var(--v)}}
 </style>
 </head>
 <body>
@@ -285,7 +249,7 @@ details p{color:var(--dim);margin-top:12px;font-size:16px}
 
 <main>
 <div class="hero">
-  <div class="hero-top"><div class="ga-bg" id="heroAscii" aria-hidden="true"></div>
+  <div class="hero-top">
   <div class="hero-copy">
     <a class="announce reveal" href="#live"><span class="livepill"><i></i>Эфир</span><span class="al">Клипы с YouTube, Twitch и Kick прямо во время эфира</span><span class="as">Клипы прямо во время эфира</span> <b>Как это работает <svg viewBox="0 0 256 256" aria-hidden="true"><path d="M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z"/></svg></b></a>
     <h1 class="reveal" style="--d:.05s">Клипы с трансляций <span class="hl">пока они ещё в эфире</span></h1>
@@ -296,12 +260,6 @@ details p{color:var(--dim);margin-top:12px;font-size:16px}
       <span class="or">или</span><a class="btn up" href="/signup" data-auth="up2"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0ZM93.66,77.66,120,51.31V144a8,8,0,0,0,16,0V51.31l26.34,26.35a8,8,0,0,0,11.32-11.32l-40-40a8,8,0,0,0-11.32,0l-40,40A8,8,0,0,0,93.66,77.66Z"/></svg>Загрузить видео</a></div>
     <div class="notes reveal" style="--d:.28s"><span><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"/></svg><span>Бесплатный и открытый код</span></span><span><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"/></svg>Работает на вашем ключе ИИ</span><span><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"/></svg>Работает на вашем сервере</span></div>
   </div></div>
-  <div class="reel">
-    <figure class="reveal" style="--d:.1s"><div class="phone"><video src="/brand/demo-bounce.mp4" poster="/brand/demo-bounce.jpg" autoplay muted loop playsinline preload="metadata"></video></div><figcaption><b>Прыжок</b><br>стиль субтитров</figcaption></figure>
-    <figure class="mid reveal" style="--d:.18s"><div class="phone"><video src="/brand/demo-hype.mp4" poster="/brand/demo-hype.jpg" autoplay muted loop playsinline preload="metadata"></video></div><figcaption><b>Хайп</b><br>стиль субтитров</figcaption></figure>
-    <figure class="reveal" style="--d:.26s"><div class="phone"><video src="/brand/demo-clean.mp4" poster="/brand/demo-clean.jpg" autoplay muted loop playsinline preload="metadata"></video></div><figcaption><b>Чистый</b><br>стиль субтитров</figcaption></figure>
-  </div>
-  <p class="reel-note">Три стиля субтитров, отрисованные самим narezalka.</p>
 </div>
 <div class="sized"><div class="plats">
     <div><p>Клипы из</p><span>YouTube</span><span>Twitch</span><span>Kick</span><span>Ваши видеофайлы</span></div>
@@ -333,12 +291,10 @@ details p{color:var(--dim);margin-top:12px;font-size:16px}
         <div class="go"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M157.73,113.13A8,8,0,0,1,159.82,102L227.48,55.7a8,8,0,0,1,9,13.21l-67.67,46.3a7.92,7.92,0,0,1-4.51,1.4A8,8,0,0,1,157.73,113.13Zm80.87,85.09a8,8,0,0,1-11.12,2.08L136,137.7,93.49,166.78a36,36,0,1,1-9-13.19L121.83,128,84.44,102.41a35.86,35.86,0,1,1,9-13.19l143,97.87A8,8,0,0,1,238.6,198.22ZM80,180a20,20,0,1,0-5.86,14.14A19.85,19.85,0,0,0,80,180ZM74.14,90.13a20,20,0,1,0-28.28,0A19.85,19.85,0,0,0,74.14,90.13Z"/></svg>Сделать клипы</div></div></div>
     <div class="step reveal"><span class="no">02</span>
       <div class="txt"><h3>ИИ находит моменты</h3><p>Запись распознаётся целиком, сильнейшие моменты выбираются и оцениваются, а каждый превращается в вертикальный клип с субтитрами по голосу. Видео на 15 минут занимает около двух минут. Долгие эфиры отдают первые клипы примерно через две.</p></div>
-      <div class="mock" aria-hidden="true"><div class="lab">Создаём клипы</div>
-        <div class="prog"><div style="--i:0"><i></i>Извлекаем звук</div><div style="--i:1"><i></i>Пишем транскрипт</div><div style="--i:2"><i></i>Ищем лучшие моменты</div><div style="--i:3"><i></i>Создаём клипы</div></div>
-        <div class="meterbar"><i></i></div></div></div>
+      <div class="mock" aria-hidden="true"><div class="lab">Создаём клипы</div></div></div>
     <div class="step reveal"><span class="no">03</span>
       <div class="txt"><h3>Скачать, опубликовать или доработать</h3><p>Каждый клип приходит с субтитрами, оценкой, хуком, заголовком, описанием и хэштегами. Обрежьте его, смените стиль, скачайте или поставьте в очередь на публикацию. У каждого видео свой набор клипов, к которому можно вернуться.</p></div>
-      <div class="mock result"><video src="/brand/demo-bounce.mp4" poster="/brand/demo-bounce.jpg" muted loop playsinline preload="none" class="lazyplay" aria-label="Клип, сделанный narezalka"></video>
+      <div class="mock result">
         <div class="acts"><span><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z"/></svg>Скачать</span><span><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M216,32H88a8,8,0,0,0-8,8V80H40a8,8,0,0,0-8,8V216a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8V176h40a8,8,0,0,0,8-8V40A8,8,0,0,0,216,32ZM160,208H48V96H160Zm48-48H176V88a8,8,0,0,0-8-8H96V48H208Z"/></svg>Скопировать текст поста</span><span class="pri"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M227.32,28.68a16,16,0,0,0-15.66-4.08l-.15,0L19.57,82.84a16,16,0,0,0-2.49,29.8L102,154l41.3,84.87A15.86,15.86,0,0,0,157.74,248q.69,0,1.38-.06a15.88,15.88,0,0,0,14-11.51l58.2-191.94c0-.05,0-.1,0-.15A16,16,0,0,0,227.32,28.68ZM157.83,231.85l-.05.14,0-.07-40.06-82.3,48-48a8,8,0,0,0-11.31-11.31l-48,48L24.08,98.25l-.07,0,.14,0L216,40Z"/></svg>Публикация</span></div></div></div>
   </div>
 </div></section>
@@ -350,9 +306,9 @@ details p{color:var(--dim);margin-top:12px;font-size:16px}
     <div class="cell reveal"><div><h3>Оценка двумя судьями</h3><p>Один ИИ читает только сказанное. Другой видит, насколько громким был стример и насколько активен чат. В эфире клип делается, когда согласны оба, — так вы получаете моменты, а не пустоту.</p></div>
       <div class="art"><div class="flow"><span><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM40,88h80v80H40Zm96-16V56h32V72Zm-16,0H88V56h32Zm0,112v16H88V184Zm16,0h32v16H136Zm0-16V88h80v80Zm80-96H184V56h32ZM72,56V72H40V56ZM40,184H72v16H40Zm176,16H184V184h32v16Z"/></svg>Судья по словам<small>читает сказанное</small></span><b>+</b><span><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M224,200h-8V40a8,8,0,0,0-8-8H152a8,8,0,0,0-8,8V80H96a8,8,0,0,0-8,8v40H48a8,8,0,0,0-8,8v64H32a8,8,0,0,0,0,16H224a8,8,0,0,0,0-16ZM160,48h40V200H160ZM104,96h40V200H104ZM56,144H88v56H56Z"/></svg>Судья по реакции<small>громкость и чат</small></span><b><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z"/></svg></b><span class="hot"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M157.73,113.13A8,8,0,0,1,159.82,102L227.48,55.7a8,8,0,0,1,9,13.21l-67.67,46.3a7.92,7.92,0,0,1-4.51,1.4A8,8,0,0,1,157.73,113.13Zm80.87,85.09a8,8,0,0,1-11.12,2.08L136,137.7,93.49,166.78a36,36,0,1,1-9-13.19L121.83,128,84.44,102.41a35.86,35.86,0,1,1,9-13.19l143,97.87A8,8,0,0,1,238.6,198.22ZM80,180a20,20,0,1,0-5.86,14.14A19.85,19.85,0,0,0,80,180ZM74.14,90.13a20,20,0,1,0-28.28,0A19.85,19.85,0,0,0,74.14,90.13Z"/></svg>Клип<small>когда оба согласны</small></span></div></div></div>
     <div class="cell reveal" style="--d:.08s"><div><h3>Субтитры, настроенные один раз</h3><p>Субтитры по словам вшиваются в каждый клип, ключевые слова подсвечиваются, сверху — хук. Выберите один из трёх стилей на автора, и все клипы будут следовать ему.</p></div>
-      <div class="art"><div class="caps"><img src="/brand/demo-bounce.jpg" alt="Клип с субтитрами от narezalka" loading="lazy"><img src="/brand/demo-hype.jpg" alt="Клип с субтитрами от narezalka" loading="lazy"><img src="/brand/demo-clean.jpg" alt="Клип с субтитрами от narezalka" loading="lazy"></div></div></div>
+      <div class="art"><div class="caps"></div></div></div>
     <div class="cell reveal" id="live"><div><h3>Клипы пока они ещё в эфире</h3><p>Добавьте канал стримера — и narezalka сама начнёт запись, когда он выйдет в эфир. Она хранит последний отрезок эфира, проверяет его хоть каждую минуту и готовит клипы до конца трансляции.</p></div>
-      <div class="art"><div class="liverow"><span class="livepill"><i></i>Эфир</span>Записывает эфир и проверяет его хоть каждую минуту</div><div class="eq"><i style="--i:0;--h:30%"></i><i style="--i:1;--h:67%"></i><i style="--i:2;--h:34%"></i><i style="--i:3;--h:71%"></i><i style="--i:4;--h:38%"></i><i style="--i:5;--h:75%"></i><i style="--i:6;--h:42%"></i><i style="--i:7;--h:79%"></i><i style="--i:8;--h:46%"></i><i style="--i:9;--h:83%"></i><i style="--i:10;--h:50%"></i><i style="--i:11;--h:87%"></i><i style="--i:12;--h:54%"></i><i style="--i:13;--h:91%"></i><i style="--i:14;--h:58%"></i><i style="--i:15;--h:95%"></i><i style="--i:16;--h:62%"></i><i style="--i:17;--h:99%"></i><i style="--i:18;--h:66%"></i><i style="--i:19;--h:33%"></i><i style="--i:20;--h:70%"></i><i style="--i:21;--h:37%"></i><i style="--i:22;--h:74%"></i><i style="--i:23;--h:41%"></i><i style="--i:24;--h:78%"></i><i style="--i:25;--h:45%"></i><i style="--i:26;--h:82%"></i><i style="--i:27;--h:49%"></i></div></div></div>
+      <div class="art"><div class="liverow"><span class="livepill"><i></i>Эфир</span>Записывает эфир и проверяет его хоть каждую минуту</div></div></div>
     <div class="cell reveal" style="--d:.08s"><div><h3>Каждый вызов ИИ учтён</h3><p>Каждый раз, когда работает ИИ, это видно в списке: автор, видео и потраченные токены. Вы всегда знаете, что делает ваш ключ.</p></div>
       <div class="art"><div class="ledger"><div style="--i:0"><span><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM40,88h80v80H40Zm96-16V56h32V72Zm-16,0H88V56h32Zm0,112v16H88V184Zm16,0h32v16H136Zm0-16V88h80v80Zm80-96H184V56h32ZM72,56V72H40V56ZM40,184H72v16H40Zm176,16H184V184h32v16Z"/></svg>Видео: поиск клипов</span></div><div style="--i:1"><span><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M224,200h-8V40a8,8,0,0,0-8-8H152a8,8,0,0,0-8,8V80H96a8,8,0,0,0-8,8v40H48a8,8,0,0,0-8,8v64H32a8,8,0,0,0,0,16H224a8,8,0,0,0,0-16ZM160,48h40V200H160ZM104,96h40V200H104ZM56,144H88v56H56Z"/></svg>Эфир: судья по словам</span></div><div style="--i:2"><span><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M128,88a40,40,0,1,0,40,40A40,40,0,0,0,128,88Zm0,64a24,24,0,1,1,24-24A24,24,0,0,1,128,152Zm73.71,7.14a80,80,0,0,1-14.08,22.2,8,8,0,0,1-11.92-10.67,63.95,63.95,0,0,0,0-85.33,8,8,0,1,1,11.92-10.67,80.08,80.08,0,0,1,14.08,84.47ZM69,103.09a64,64,0,0,0,11.26,67.58,8,8,0,0,1-11.92,10.67,79.93,79.93,0,0,1,0-106.67A8,8,0,1,1,80.29,85.34,63.77,63.77,0,0,0,69,103.09ZM248,128a119.58,119.58,0,0,1-34.29,84,8,8,0,1,1-11.42-11.2,103.9,103.9,0,0,0,0-145.56A8,8,0,1,1,213.71,44,119.58,119.58,0,0,1,248,128ZM53.71,200.78A8,8,0,1,1,42.29,212a119.87,119.87,0,0,1,0-168,8,8,0,1,1,11.42,11.2,103.9,103.9,0,0,0,0,145.56Z"/></svg>Эфир: судья по реакции</span></div><div style="--i:3"><span><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M215.79,118.17a8,8,0,0,0-5-5.66L153.18,90.9l14.66-73.33a8,8,0,0,0-13.69-7l-112,120a8,8,0,0,0,3,13l57.63,21.61L88.16,238.43a8,8,0,0,0,13.69,7l112-120A8,8,0,0,0,215.79,118.17ZM109.37,214l10.47-52.38a8,8,0,0,0-5-9.06L62,132.71l84.62-90.66L136.16,94.43a8,8,0,0,0,5,9.06l52.8,19.8Z"/></svg>Ручной клип: заголовок и хук</span></div></div></div></div>
   </div>
@@ -403,12 +359,6 @@ details p{color:var(--dim);margin-top:12px;font-size:16px}
 const _y = document.getElementById("year"); if (_y) _y.textContent = new Date().getFullYear();
 const navEl = document.getElementById("nav");
 addEventListener("scroll", () => navEl.classList.toggle("stuck", scrollY > 4), {passive:true});
-const startAscii = () => { try { GradientASCII(document.getElementById("heroAscii"), {colors: ["#2F81F7", "#5AC8FA", "#0EA5E9", "#7DD3FC", "#38BDF8"], shape: "horizon", lightMode: false, cellSize: 16, density: 0.8, glyphOpacity: 0.24, gradientOpacity: 0.3, glow: 0.12, grain: 0.06, mouseInteraction: false, clickEffect: "none"}); } catch {} };
-window.GradientASCII ? startAscii() : addEventListener("load", startAscii, {once:true});
-try {
-  const lz = new IntersectionObserver(es => es.forEach(e => { const v = e.target; if (e.isIntersecting) { v.preload = "auto"; v.play().catch(() => {}); } else v.pause(); }), {threshold:.4});
-  document.querySelectorAll("video.lazyplay").forEach(v => lz.observe(v));
-} catch {}
 const $$ = s => [...document.querySelectorAll(s)];
 // things ease in as they scroll into view. Checked on scroll, on a timer и by an observer, so a section can
 // never stay invisible if one of those is not available.
