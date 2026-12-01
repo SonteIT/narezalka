@@ -338,6 +338,13 @@ def _yt_token(acc) -> str:
     return acc["access_token"]
 
 
+def _file_chunks(path: Path, block: int = 1 << 20):
+    """Read the file a piece at a time so a large clip never has to sit in memory whole."""
+    with path.open("rb") as f:
+        while chunk := f.read(block):
+            yield chunk
+
+
 def youtube_upload(acc, path: Path, title: str, description: str, tags: list, privacy: str):
     token = _yt_token(acc)
     meta = {"snippet": {"title": re.sub(r"[<>]", "", title)[:100] or "Clip", "description": re.sub(r"[<>]", "", description)[:4900],
@@ -348,10 +355,10 @@ def youtube_upload(acc, path: Path, title: str, description: str, tags: list, pr
                               params={"uploadType": "resumable", "part": "snippet,status"}, json=meta,
                               headers={"Authorization": f"Bearer {token}", "X-Upload-Content-Type": "video/mp4",
                                        "X-Upload-Content-Length": str(size)}, timeout=60), "Starting the YouTube upload")
-    with path.open("rb") as f:
-        done = _check(httpx.put(start.headers["Location"], content=f.read(),
-                                headers={"Authorization": f"Bearer {token}", "Content-Type": "video/mp4"}, timeout=900),
-                      "Uploading to YouTube").json()
+    done = _check(httpx.put(start.headers["Location"], content=_file_chunks(path),
+                            headers={"Authorization": f"Bearer {token}", "Content-Type": "video/mp4",
+                                     "Content-Length": str(size)}, timeout=900),
+                  "Uploading to YouTube").json()
     return done["id"], f"https://www.youtube.com/shorts/{done['id']}"
 
 
@@ -424,11 +431,11 @@ def instagram_upload(acc, path: Path, caption: str, job_id: str = ""):
         box = _check(httpx.post(f"{IG}/{uid}/media", data={"media_type": "REELS", "upload_type": "resumable",
                                                            "caption": caption[:2200], "share_to_feed": "true"},
                                 headers=auth, timeout=60), "Starting the Instagram upload").json()
-        with path.open("rb") as f:
-            _check(httpx.post(f"{IG_UPLOAD}/{box['id']}", content=f.read(),
-                              headers={"Authorization": f"OAuth {token}", "offset": "0",
-                                       "file_size": str(path.stat().st_size)}, timeout=900),
-                   "Uploading to Instagram (posting from a computer needs a public https address)")
+        size = path.stat().st_size
+        _check(httpx.post(f"{IG_UPLOAD}/{box['id']}", content=_file_chunks(path),
+                          headers={"Authorization": f"OAuth {token}", "offset": "0",
+                                   "file_size": str(size), "Content-Length": str(size)}, timeout=900),
+               "Uploading to Instagram (posting from a computer needs a public https address)")
     for _ in range(90):
         st = _check(httpx.get(f"{IG}/{box['id']}", params={"fields": "status_code,status"}, headers=auth, timeout=30),
                     "Checking the Instagram upload").json()

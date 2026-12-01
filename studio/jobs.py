@@ -485,12 +485,14 @@ def save(job):
                 time.sleep(0.05)
         else:
             return
-        tmp = d / "job.json.tmp"
-        try:
-            tmp.write_text(text, encoding="utf-8")
-        except OSError:
-            return          # the video was deleted while this save was on its way: nothing to keep
-        _put_in_place(tmp, d / "job.json")
+    # Write and swap the file outside the lock: a slow disk must not hold up every other job. Each thread uses its
+    # own temporary name, so two saves of the same job can't step on each other's file.
+    tmp = d / f"job.json.{threading.get_ident()}.tmp"
+    try:
+        tmp.write_text(text, encoding="utf-8")
+    except OSError:
+        return          # the video was deleted while this save was on its way: nothing to keep
+    _put_in_place(tmp, d / "job.json")
 
 
 def _put_in_place(tmp: Path, target: Path):
@@ -571,8 +573,9 @@ def _load_file(f: Path, uid: str):
                 job.setdefault("remake", []).append(c["id"])
             else:
                 c.update(status="error", error="Interrupted by a restart. Open it and press Save and re-make.")
-    _jobs[job["id"]] = job
-    _by_user.setdefault(uid, {})[job["id"]] = job
+    with _lock:
+        _jobs[job["id"]] = job
+        _by_user.setdefault(uid, {})[job["id"]] = job
 
 
 def load_user(uid: str):
@@ -601,17 +604,20 @@ def list_jobs():
 
 def get(jid):
     """The job, only if it belongs to whoever this code is running for."""
-    job = _jobs.get(jid)
+    with _lock:
+        job = _jobs.get(jid)
     return job if job and job["user"] == ctx.uid() else None
 
 
 def busy_count() -> int:
     u = ctx.uid()
-    return sum(1 for j in list(_by_user.get(u, {}).values()) if j["kind"] == "video" and j["status"] in ("queued", "running"))
+    with _lock:
+        return sum(1 for j in _by_user.get(u, {}).values() if j["kind"] == "video" and j["status"] in ("queued", "running"))
 
 
 def waiting_total() -> int:
-    return sum(1 for j in list(_jobs.values()) if j["kind"] == "video" and j["status"] == "queued")
+    with _lock:
+        return sum(1 for j in _jobs.values() if j["kind"] == "video" and j["status"] == "queued")
 
 
 def queue_epoch() -> int:

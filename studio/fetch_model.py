@@ -6,6 +6,7 @@ Two models exist. Parakeet is English-only, about 480 MB, and is the default. Wh
 for the "small" size, and is used when the captions are in another language (PEAKCUT_CAPTION_LANG) or when
 PEAKCUT_ASR_BACKEND=whisper. Either is unpacked next to where it will live and moved into place only when it is
 whole, so a download that was cut off can never leave half a model behind."""
+import re
 import shutil
 import tarfile
 import threading
@@ -81,10 +82,18 @@ def _ensure_parakeet():
         _download(tmp)
         shutil.rmtree(part, ignore_errors=True)
         part.mkdir()
+        root = part.resolve()
         with tarfile.open(tmp, "r:bz2") as t:
             for m in t.getmembers():  # only plain files and folders that stay inside the unpacking folder
-                if (m.isfile() or m.isdir()) and not m.name.startswith(("/", "..")) and ".." not in m.name.split("/"):
-                    t.extract(m, part)
+                if not (m.isfile() or m.isdir()):
+                    continue                     # links are never unpacked, so they can't point outside
+                name = m.name.replace("\\", "/")
+                if name.startswith("/") or ".." in name.split("/") or re.match(r"^[A-Za-z]:", name):
+                    continue                     # absolute paths and ".." are refused
+                target = (root / name).resolve()
+                if target != root and root not in target.parents:
+                    continue                     # a path that resolves outside the folder is refused
+                t.extract(m, part)
         got = part / config.ASR_MODEL_NAME
         if not got.is_dir():
             raise OSError("the download did not contain the model")

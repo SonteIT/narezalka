@@ -63,9 +63,21 @@ def _short(n: int) -> str:
     return str(n)
 
 
+def _host_of(url: str) -> str:
+    return (urlparse(url if "://" in url else "https://" + url).hostname or "").lower()
+
+
 def platform_of(url: str) -> str:
-    h = (urlparse(url if "://" in url else "https://" + url).hostname or "").lower()
-    return "YouTube" if "youtube" in h or h == "youtu.be" else "Twitch" if "twitch" in h else "Kick" if "kick" in h else ""
+    """Which platform a channel link is from. Only the platforms' own hosts count: a link like
+    "youtube.example.com" must never be opened, or this would fetch any address the caller names (SSRF)."""
+    h = _host_of(url)
+    if h == "youtu.be" or h == "youtube.com" or h.endswith(".youtube.com"):
+        return "YouTube"
+    if h == "twitch.tv" or h.endswith(".twitch.tv"):
+        return "Twitch"
+    if h == "kick.com" or h.endswith(".kick.com"):
+        return "Kick"
+    return ""
 
 
 def fetch(channel: str) -> dict:
@@ -73,8 +85,11 @@ def fetch(channel: str) -> dict:
     url = channel.strip()
     if "://" not in url:
         url = "https://" + url
+    url = re.sub(r"^http://", "https://", url)
     url = re.sub(r"/(live|videos|streams|featured)/?$", "", url.split("?")[0].rstrip("/"))
     plat = platform_of(url)
+    if not plat:
+        raise ValueError("Channel links must be from YouTube, Twitch or Kick.")
     got = _cache.get(url)
     if got and time.time() - got[0] < (3600 if got[1] else 60):
         if got[1] is None:       # it failed a moment ago for someone: don't ask the platform again for every user
