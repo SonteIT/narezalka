@@ -5,9 +5,9 @@ import shutil
 import sys
 import tempfile
 
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-rutext-")
+os.environ["NAREZALKA_DATA"] = tempfile.mkdtemp(prefix="pc-rutext-")
 os.environ["DATABASE_URL"] = ""
-os.environ.update(PEAKCUT_CAPTION_LANG="ru", PEAKCUT_ASR_BACKEND="parakeet")
+os.environ.update(NAREZALKA_CAPTION_LANG="ru", NAREZALKA_ASR_BACKEND="parakeet")
 sys.path.insert(0, ".")
 import numpy as np      # noqa: E402
 from studio import brain, config, render, roman      # noqa: E402
@@ -67,6 +67,6 @@ check("the clip prompt carries the Russian rule",
       bool(seen) and "big text shown on the video" in seen[0] and "in Russian" in seen[0])
 check("the generated big text comes back in Russian", [c["hook"] for c in clips], ["ОН РИСКНУЛ"])
 
-shutil.rmtree(os.environ["PEAKCUT_DATA"], ignore_errors=True)
+shutil.rmtree(os.environ["NAREZALKA_DATA"], ignore_errors=True)
 print("ALL PASSED" if not fails else f"{len(fails)} failed")
 sys.exit(1 if fails else 0)

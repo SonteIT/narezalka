@@ -4,14 +4,14 @@ A short map for contributors and AI coding assistants.
 
 ## Installing or updating narezalka for someone
 
-**Before installing, ask the person where to put it**, and suggest a short, permanent folder: `C:\peakcut` on
-Windows, `~/peakcut` on a Mac or Linux. Do not just clone into the folder you happen to be running in: AI assistants
+**Before installing, ask the person where to put it**, and suggest a short, permanent folder: `C:\narezalka` on
+Windows, `~/narezalka` on a Mac or Linux. Do not just clone into the folder you happen to be running in: AI assistants
 often run in a temporary, scratch or session workspace, which gets deleted, and whose path is long enough that
 Windows cannot load the speech library (Windows can't open files whose full path is over 260 characters; the error
 is "DLL load failed ... The filename or extension is too long"). Tell the person where you put it.
 
 **When updating**, look at where narezalka is first. If its folder path is long (roughly over 100 characters) or inside
-a temporary or assistant workspace, ask the person whether to move it to `C:\peakcut` (or `~/peakcut`) as part of the
+a temporary or assistant workspace, ask the person whether to move it to `C:\narezalka` (or `~/narezalka`) as part of the
 update. Moving is safe when done like this: clone the latest version into the new folder, copy over `.env`,
 `storage.json` and the `data` folder if there is one (the videos and clips; `storage.json` may point to a data folder
 elsewhere, which then stays where it is), install the requirements, start it from the new folder, check the clips
@@ -24,7 +24,7 @@ are there, and only then offer to delete the old folder. Never delete anything w
 - Tests: `python tests/run.py`. It starts a throwaway copy on a spare port with an empty data folder. Run it
   before and after any change to `studio/`. No keys needed.
 - To try a risky change by hand without touching real data:
-  `PEAKCUT_DATA=<temp folder> PEAKCUT_PORT=8766 python -m studio.server`.
+  `NAREZALKA_DATA=<temp folder> NAREZALKA_PORT=8766 python -m studio.server`.
 - Windows app: `powershell -ExecutionPolicy Bypass -File build_exe.ps1` writes `dist\narezalka\narezalka.exe`.
   The launcher is `desktop.py`; data and logs go next to the exe (`data\logs\desktop.log`), or to
   `%LOCALAPPDATA%\narezalka` when that folder is read-only. Check a build with `narezalka.exe --check`.
@@ -53,7 +53,7 @@ are there, and only then offer to delete the old folder. Never delete anything w
 ## Rules worth knowing
 
 - **Sign-in is off by default** (`config.ACCOUNTS`): every request then belongs to one built-in owner
-  (`auth.local_user()`). With `PEAKCUT_ACCOUNTS=1` it is a normal multi-user site. Both paths are tested.
+  (`auth.local_user()`). With `NAREZALKA_ACCOUNTS=1` it is a normal multi-user site. Both paths are tested.
 - **Who is asking** always comes from the session (`ctx.uid()`), never from the request body. Background threads
   set it themselves with `ctx.as_user(...)`.
 - **Anything that changes what a user sees must call `ctx.bump()`**. The page polls `/api/sync`, which answers
@@ -68,7 +68,7 @@ are there, and only then offer to delete the old folder. Never delete anything w
 - **Pages** are plain HTML, CSS and JavaScript. Keep the black-and-blue neon palette: dark surfaces
   (`--frame`, `--bg`, `--surface`), blue accents (`--brand`, `--brand-deep`), readable contrast, and hover states
   that change colour only.
-- **`PEAKCUT_DOWNLOAD_DIR`** (local mode only, accounts off) makes the download buttons copy finished clips
+- **`NAREZALKA_DOWNLOAD_DIR`** (local mode only, accounts off) makes the download buttons copy finished clips
   into that folder through `/api/clips/save` instead of the browser; never enable it when accounts are on.
 - **A banner chosen in the wizard** is uploaded to `/api/overlays`, then its id travels in the job's
   `options.overlay` (x, y, w, h). The server copies it into the job folder before enqueue, so a queued batch gets

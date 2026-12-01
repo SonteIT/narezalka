@@ -11,11 +11,11 @@ import subprocess
 import sys
 import tempfile
 
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-insert-")
+os.environ["NAREZALKA_DATA"] = tempfile.mkdtemp(prefix="pc-insert-")
 os.environ["DATABASE_URL"] = ""
-os.environ["PEAKCUT_FETCH_MODEL"] = "0"
-os.environ["PEAKCUT_UPDATE_CHECK"] = "0"
-os.environ["PEAKCUT_ACCOUNTS"] = "0"     # the page acts as its owner; the checks below need no sign-in
+os.environ["NAREZALKA_FETCH_MODEL"] = "0"
+os.environ["NAREZALKA_UPDATE_CHECK"] = "0"
+os.environ["NAREZALKA_ACCOUNTS"] = "0"     # the page acts as its owner; the checks below need no sign-in
 sys.path.insert(0, ".")
 from pathlib import Path  # noqa: E402
 from unittest.mock import patch  # noqa: E402
@@ -66,7 +66,7 @@ with ctx.as_user(u.id):
     check("the renderer is handed the insert's path", Path(jobs.insertion_for_render(job)["path"]).name, "insert.mp4")
 
     with patch.object(render, "_render_in", return_value={"file": "a.mp4"}) as encode:
-        render.render_clip(Path("x.mp4"), Path(os.environ["PEAKCUT_DATA"]) / "out", "a",
+        render.render_clip(Path("x.mp4"), Path(os.environ["NAREZALKA_DATA"]) / "out", "a",
                            {"start": 0, "end": 5, "insertion": jobs.insertion_for_render(job)}, [], 1920, 1080)
         check("the renderer receives the insert", (encode.call_args.kwargs["insertion"] or {}).get("file"), "insert.mp4")
 
@@ -184,6 +184,6 @@ else:
 
 print("ALL PASSED" if not fails else f"{len(fails)} failed")
 db.engine.dispose()
-shutil.rmtree(os.environ["PEAKCUT_DATA"], ignore_errors=True)
+shutil.rmtree(os.environ["NAREZALKA_DATA"], ignore_errors=True)
 shutil.rmtree(work, ignore_errors=True)
 sys.exit(1 if fails else 0)

@@ -10,11 +10,11 @@ import subprocess
 import sys
 import tempfile
 
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-overlay-")
+os.environ["NAREZALKA_DATA"] = tempfile.mkdtemp(prefix="pc-overlay-")
 os.environ["DATABASE_URL"] = ""
-os.environ["PEAKCUT_FETCH_MODEL"] = "0"
-os.environ["PEAKCUT_UPDATE_CHECK"] = "0"
-os.environ["PEAKCUT_ACCOUNTS"] = "0"     # the page acts as its owner; the checks below need no sign-in
+os.environ["NAREZALKA_FETCH_MODEL"] = "0"
+os.environ["NAREZALKA_UPDATE_CHECK"] = "0"
+os.environ["NAREZALKA_ACCOUNTS"] = "0"     # the page acts as its owner; the checks below need no sign-in
 sys.path.insert(0, ".")
 from pathlib import Path  # noqa: E402
 from unittest.mock import patch  # noqa: E402
@@ -68,7 +68,7 @@ with ctx.as_user(u.id):
     check("...and a new version, so the browser shows the new one", job["overlay"]["version"], 2)
 
     with patch.object(render, "_render_in", return_value={"file": "a.mp4"}) as encode:
-        render.render_clip(Path("x.mp4"), Path(os.environ["PEAKCUT_DATA"]) / "out", "a",
+        render.render_clip(Path("x.mp4"), Path(os.environ["NAREZALKA_DATA"]) / "out", "a",
                            {"start": 0, "end": 5, "overlay": jobs.overlay_for_render(job)}, [], 1920, 1080)
         check("the renderer receives the picture", (encode.call_args.kwargs["overlay"] or {}).get("file"), "overlay.gif")
 
@@ -155,6 +155,6 @@ else:
 
 print("ALL PASSED" if not fails else f"{len(fails)} failed")
 db.engine.dispose()
-shutil.rmtree(os.environ["PEAKCUT_DATA"], ignore_errors=True)
+shutil.rmtree(os.environ["NAREZALKA_DATA"], ignore_errors=True)
 shutil.rmtree(work, ignore_errors=True)
 sys.exit(1 if fails else 0)

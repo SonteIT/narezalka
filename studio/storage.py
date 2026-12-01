@@ -110,7 +110,7 @@ def change(path: str, move: bool = True) -> dict:
     """Choose a new folder. It is checked now (it can be made, written to, and has room) and used from the next
     start; with `move`, what is in the current folder is moved there then."""
     if config.DATA_FROM == "env":
-        raise ValueError("Папка задана через PEAKCUT_DATA в файле .env. Измените её там или удалите строку, чтобы выбрать здесь.")
+        raise ValueError("Папка задана через NAREZALKA_DATA в файле .env. Измените её там или удалите строку, чтобы выбрать здесь.")
     raw = str(path or "").strip().strip('"')
     if not raw:
         raise ValueError("Выберите папку.")
@@ -124,7 +124,7 @@ def change(path: str, move: bool = True) -> dict:
         raise ValueError("Выберите папку, которая не находится внутри текущей папки narezalka (и наоборот).")
     try:
         new.mkdir(parents=True, exist_ok=True)
-        probe = new / ".peakcut-write-test"
+        probe = new / ".narezalka-write-test"
         probe.write_text("ok", encoding="utf-8")
         probe.unlink()
     except OSError:

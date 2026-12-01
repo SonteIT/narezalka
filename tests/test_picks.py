@@ -4,9 +4,9 @@ import os
 import sys
 import tempfile
 
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-picks-")
+os.environ["NAREZALKA_DATA"] = tempfile.mkdtemp(prefix="pc-picks-")
 os.environ["DATABASE_URL"] = ""
-os.environ["PEAKCUT_FETCH_MODEL"] = "0"
+os.environ["NAREZALKA_FETCH_MODEL"] = "0"
 sys.path.insert(0, ".")
 
 import numpy as np  # noqa: E402
@@ -101,5 +101,5 @@ check("a nonsense picker setting falls back to balanced", jobs.clean_options({"p
 print("ALL PASSED" if not fails else f"{len(fails)} failed")
 import shutil  # noqa: E402
 
-shutil.rmtree(os.environ["PEAKCUT_DATA"], ignore_errors=True)
+shutil.rmtree(os.environ["NAREZALKA_DATA"], ignore_errors=True)
 sys.exit(1 if fails else 0)

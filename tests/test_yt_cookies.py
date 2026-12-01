@@ -1,7 +1,7 @@
 """YouTube cookies: an admin can save them for downloads, they are never sent back, and removal works."""
 import os, sys, tempfile
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-ytcookies-")
-os.environ.update(DATABASE_URL="", PEAKCUT_ACCOUNTS="1", PEAKCUT_VERIFY_EMAIL="0")
+os.environ["NAREZALKA_DATA"] = tempfile.mkdtemp(prefix="pc-ytcookies-")
+os.environ.update(DATABASE_URL="", NAREZALKA_ACCOUNTS="1", NAREZALKA_VERIFY_EMAIL="0")
 sys.path.insert(0, ".")
 from fastapi.testclient import TestClient  # noqa: E402
 from studio import auth, config, db, media, server  # noqa: E402
@@ -35,5 +35,5 @@ a.put("/api/youtube-cookies", json={"remove": True}, headers=ORIGIN)
 check("...until they are removed", (config.YT_COOKIES.exists(), media.cookie_opts()), (False, {}))
 
 print("ALL PASSED" if not fails else f"{len(fails)} failed")
-import shutil; db.engine.dispose(); shutil.rmtree(os.environ["PEAKCUT_DATA"], ignore_errors=True)
+import shutil; db.engine.dispose(); shutil.rmtree(os.environ["NAREZALKA_DATA"], ignore_errors=True)
 sys.exit(1 if fails else 0)

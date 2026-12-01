@@ -1,7 +1,7 @@
 """Speech to text with word timestamps. English uses Parakeet 0.6b through sherpa-onnx; other languages (and any
 server asked for them) use Whisper through faster-whisper, which hears many languages and gives word timings too.
 
-It runs in one of two places. On this machine's processors (the default), or, when PEAKCUT_ASR_URL is set, on a
+It runs in one of two places. On this machine's processors (the default), or, when NAREZALKA_ASR_URL is set, on a
 separate machine with a graphics card (studio/asr_worker.py), which does the same work many times faster. If that
 machine cannot be reached, the pieces are done here instead, so transcription never stops because of it. The separate
 machine only speaks Parakeet, so Whisper always runs here."""
@@ -24,21 +24,21 @@ _lock = threading.Lock()
 # machine (under 8 cores) this is still a single copy, as before. Whisper already uses every thread it is given and
 # is much bigger, so it keeps one copy unless told otherwise.
 _CPUS = os.cpu_count() or 4
-PROVIDER = os.environ.get("PEAKCUT_ASR_PROVIDER", "cpu").strip().lower() or "cpu"      # "cuda" on a graphics card
-THREADS = int(os.environ.get("PEAKCUT_ASR_THREADS") or (4 if _CPUS >= 8 else max(2, _CPUS - 2)))
-COPIES = int(os.environ.get("PEAKCUT_ASR_COPIES") or (1 if PROVIDER != "cpu" else max(1, _CPUS // THREADS) if _CPUS >= 8 else 1))
-W_COPIES = max(1, int(os.environ.get("PEAKCUT_ASR_COPIES") or 1))
+PROVIDER = os.environ.get("NAREZALKA_ASR_PROVIDER", "cpu").strip().lower() or "cpu"      # "cuda" on a graphics card
+THREADS = int(os.environ.get("NAREZALKA_ASR_THREADS") or (4 if _CPUS >= 8 else max(2, _CPUS - 2)))
+COPIES = int(os.environ.get("NAREZALKA_ASR_COPIES") or (1 if PROVIDER != "cpu" else max(1, _CPUS // THREADS) if _CPUS >= 8 else 1))
+W_COPIES = max(1, int(os.environ.get("NAREZALKA_ASR_COPIES") or 1))
 _free: "queue.LifoQueue" = queue.LifoQueue()
 _made = 0
 
 # The machine with the graphics card, if there is one.
-REMOTE = os.environ.get("PEAKCUT_ASR_URL", "").strip().rstrip("/")
-REMOTE_TOKEN = os.environ.get("PEAKCUT_ASR_TOKEN", "").strip()
-REMOTE_BATCH = int(os.environ.get("PEAKCUT_ASR_REMOTE_BATCH", "8"))         # pieces sent together: the card does them at once
-REMOTE_PARALLEL = int(os.environ.get("PEAKCUT_ASR_REMOTE_PARALLEL", "4"))   # pieces of one video worked on at once
+REMOTE = os.environ.get("NAREZALKA_ASR_URL", "").strip().rstrip("/")
+REMOTE_TOKEN = os.environ.get("NAREZALKA_ASR_TOKEN", "").strip()
+REMOTE_BATCH = int(os.environ.get("NAREZALKA_ASR_REMOTE_BATCH", "8"))         # pieces sent together: the card does them at once
+REMOTE_PARALLEL = int(os.environ.get("NAREZALKA_ASR_REMOTE_PARALLEL", "4"))   # pieces of one video worked on at once
 # The card has a ceiling: beyond a few requests at once it gets no faster. So only this many are sent to it at a
 # time (all videos together), and the rest is done on this machine's own processors at the same moment: both are used.
-REMOTE_SLOTS = threading.BoundedSemaphore(max(1, int(os.environ.get("PEAKCUT_ASR_REMOTE_INFLIGHT", "6"))))
+REMOTE_SLOTS = threading.BoundedSemaphore(max(1, int(os.environ.get("NAREZALKA_ASR_REMOTE_INFLIGHT", "6"))))
 _remote_down_until = 0.0
 
 
@@ -129,7 +129,7 @@ def _load_sherpa():
     except OSError:
         pass
     raise RuntimeError("narezalka is in a folder too deep for Windows to load the speech model from. Move the narezalka "
-                       "folder somewhere short, like C:\\peakcut, and start it again.") from first
+                       "folder somewhere short, like C:\\narezalka, and start it again.") from first
 
 
 def _new():
@@ -238,7 +238,7 @@ def _chunks(audio: np.ndarray, lo=12.0, hi=24.0):
         pos = cut
 
 
-BATCH = int(os.environ.get("PEAKCUT_ASR_BATCH", "1"))   # pieces decoded together. Measured: no faster on CPU, since
+BATCH = int(os.environ.get("NAREZALKA_ASR_BATCH", "1"))   # pieces decoded together. Measured: no faster on CPU, since
 # each piece already uses every core, so one at a time (which also keeps the words exactly as before).
 
 
@@ -287,7 +287,7 @@ def decode_pieces(pieces: list, rec=None) -> list:
 
 def _whisper_words(rec, seg) -> list:
     """One piece of audio through Whisper: [{'w', 's', 'e'}, ...] with its own word timings. The language is the one
-    spoken (PEAKCUT_ASR_LANG when set, otherwise detected per piece)."""
+    spoken (NAREZALKA_ASR_LANG when set, otherwise detected per piece)."""
     segments, _info = rec.transcribe(seg, language=config.ASR_LANG or None, word_timestamps=True, beam_size=1,
                                      vad_filter=False, condition_on_previous_text=False)
     out = []

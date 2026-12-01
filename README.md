@@ -19,7 +19,7 @@ creator's live stream and clip the highlights while the stream is still running.
 - **Posting.** Connect YouTube, Instagram and TikTok in one click, then queue or auto-post finished clips, with
   spacing and daily caps (see [DEPLOY.md](DEPLOY.md#connecting-youtube-instagram-and-tiktok) for the one-time setup).
 - **No sign-in on your own computer.** It opens straight into the dashboard. On a shared server, switch accounts on
-  (`PEAKCUT_ACCOUNTS=1`) for email or Google sign-in and an admin dashboard.
+  (`NAREZALKA_ACCOUNTS=1`) for email or Google sign-in and an admin dashboard.
 - **Your own AI.** Gemini, OpenAI, Grok, Groq, OpenRouter, Claude, a local model through Ollama, or anything that
   speaks the OpenAI chat format. No key at all also works: clips are then picked by loudness.
 
@@ -28,7 +28,7 @@ creator's live stream and clip the highlights while the stream is still running.
 You need Python 3.10 or newer and `ffmpeg`. On Windows: `winget install Gyan.FFmpeg`. On a Mac: `brew install ffmpeg`.
 On Linux: `sudo apt install ffmpeg`. narezalka finds it by itself and tells you in the dashboard if it is missing.
 
-Put narezalka in a short folder that stays put: `C:\peakcut` on Windows, `~/peakcut` on a Mac or Linux. Not inside a
+Put narezalka in a short folder that stays put: `C:\narezalka` on Windows, `~/narezalka` on a Mac or Linux. Not inside a
 temporary folder or an AI assistant's workspace: those get cleaned up, and on Windows a folder that deep stops the
 speech model from loading (Windows can't open files whose full path is over 260 characters). If an AI assistant
 installs it for you, it should ask you where to put it first ([AGENTS.md](AGENTS.md) tells it to).
@@ -36,21 +36,21 @@ installs it for you, it should ask you where to put it first ([AGENTS.md](AGENTS
 On Windows:
 
 ```bash
-git clone <this repository> C:\peakcut
+git clone <this repository> C:\narezalka
 ```
 
 ```bash
-cd C:\peakcut
+cd C:\narezalka
 ```
 
 On a Mac or Linux:
 
 ```bash
-git clone <this repository> ~/peakcut
+git clone <this repository> ~/narezalka
 ```
 
 ```bash
-cd ~/peakcut
+cd ~/narezalka
 ```
 
 ```bash
@@ -96,8 +96,8 @@ Windows cannot load the speech model from paths that are too deep, so keep the f
 - **First start** downloads the speech model (about 480 MB, once). The dashboard shows the progress, and the same
   messages are written to the log.
 - **One copy at a time**: launching a second copy opens the first copy's page. Port 8765 is used when free, otherwise
-  the next free port; set `PEAKCUT_PORT` to choose one.
-- **No sign-in by default**, exactly like `python -m studio.server`. Set `PEAKCUT_ACCOUNTS=1` in `.env` for accounts.
+  the next free port; set `NAREZALKA_PORT` to choose one.
+- **No sign-in by default**, exactly like `python -m studio.server`. Set `NAREZALKA_ACCOUNTS=1` in `.env` for accounts.
 
 `python -m studio.server`, Docker and the deploy files are unchanged. The desktop launcher is `desktop.py`; the
 build recipe is `narezalka.spec`. `narezalka.exe --check` starts the server, waits for `/healthz`, prints the address
@@ -112,12 +112,12 @@ key is kept in the data folder on your machine and is never shown again.
 If you prefer a file (or run a server), the same three things can go in `.env`. What is saved in the dashboard wins:
 
 ```ini
-PEAKCUT_AI_PROVIDER=gemini
-PEAKCUT_AI_MODELS=gemini-2.5-flash
-PEAKCUT_AI_KEY=your-key-here
+NAREZALKA_AI_PROVIDER=gemini
+NAREZALKA_AI_MODELS=gemini-2.5-flash
+NAREZALKA_AI_KEY=your-key-here
 ```
 
-| `PEAKCUT_AI_PROVIDER` | Service | Where to get a key |
+| `NAREZALKA_AI_PROVIDER` | Service | Where to get a key |
 |---|---|---|
 | `gemini` | Google Gemini | https://aistudio.google.com/apikey |
 | `openai` | OpenAI | https://platform.openai.com/api-keys |
@@ -126,9 +126,9 @@ PEAKCUT_AI_KEY=your-key-here
 | `openrouter` | OpenRouter (many models, one key) | https://openrouter.ai/keys |
 | `anthropic` | Claude | https://console.anthropic.com |
 | `ollama` | A model on your own machine, no key | https://ollama.com |
-| `custom` | Any OpenAI-compatible address: also set `PEAKCUT_AI_BASE_URL` | |
+| `custom` | Any OpenAI-compatible address: also set `NAREZALKA_AI_BASE_URL` | |
 
-- `PEAKCUT_AI_MODELS` is the model id exactly as the service names it. Model names change often, so check the
+- `NAREZALKA_AI_MODELS` is the model id exactly as the service names it. Model names change often, so check the
   service's current list. Several ids separated by commas are tried in order, which gives you a fallback.
 - A fast, inexpensive model is the right choice. A one-hour video is read in about four requests.
 - You pay the AI service directly for what you use. The **AI usage** page in the app shows how many requests and
@@ -142,17 +142,17 @@ Everything is set through environment variables, normally in a `.env` file next 
 
 | Setting | What it is for |
 |---|---|
-| `PEAKCUT_AI_PROVIDER`, `PEAKCUT_AI_MODELS`, `PEAKCUT_AI_KEY` | The AI that picks clips and writes titles (or set it in the dashboard) |
-| `PEAKCUT_ACCOUNTS` | `1` makes everyone sign in. Use it on any server other people can reach |
+| `NAREZALKA_AI_PROVIDER`, `NAREZALKA_AI_MODELS`, `NAREZALKA_AI_KEY` | The AI that picks clips and writes titles (or set it in the dashboard) |
+| `NAREZALKA_ACCOUNTS` | `1` makes everyone sign in. Use it on any server other people can reach |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional: Sign in with Google, and connecting YouTube |
-| `PEAKCUT_SMTP_*`, `PEAKCUT_MAIL_FROM` | Optional: confirmation and password emails |
-| `PEAKCUT_DATA` | Where videos, clips and the database are kept (default `./data`) |
+| `NAREZALKA_SMTP_*`, `NAREZALKA_MAIL_FROM` | Optional: confirmation and password emails |
+| `NAREZALKA_DATA` | Where videos, clips and the database are kept (default `./data`) |
 
 `.env`, the `secrets/` folder and all user data are ignored by git. Keep keys there, never in the code.
 
 ## Admins
 
-This only matters with accounts switched on (`PEAKCUT_ACCOUNTS=1`); without them you are the owner and can do
+This only matters with accounts switched on (`NAREZALKA_ACCOUNTS=1`); without them you are the owner and can do
 everything. An account is an admin only when the database says so. No email address is special in the code and no web request
 can change a role. Do it on the machine that runs narezalka:
 
@@ -174,7 +174,7 @@ python -m studio.admin grant you@example.com
 | `deploy/`, `Dockerfile`, `docker-compose.yml` | One-server deployment with PostgreSQL and automatic HTTPS |
 
 Video work is done with `ffmpeg` and `yt-dlp`. Speech is transcribed with `sherpa-onnx` and the Parakeet model
-(English), or with `faster-whisper` and a Whisper model when the captions are in another language (`PEAKCUT_CAPTION_LANG`).
+(English), or with `faster-whisper` and a Whisper model when the captions are in another language (`NAREZALKA_CAPTION_LANG`).
 Data is kept per user: accounts in the database (SQLite on your own computer, PostgreSQL on a server), videos and
 clips in each user's own folder. [AGENTS.md](AGENTS.md) is a short map of the code for contributors and AI coding
 assistants.
@@ -185,10 +185,10 @@ Everything narezalka keeps is in one folder: videos, clips, recordings, creators
 default it is the `data` folder inside narezalka. **Settings, Storage** shows the folder and how much room its drive
 has, opens it in one click, and lets you move it to another drive: choose the new folder, and narezalka moves
 everything there the next time it starts. If the drive is nearly full, narezalka says so and stops taking new videos
-until there is room. (`PEAKCUT_DATA` in `.env` still works and takes priority.)
+until there is room. (`NAREZALKA_DATA` in `.env` still works and takes priority.)
 
 By default the **Скачать** buttons use the browser's own download folder. In local mode (sign-in off), set
-`PEAKCUT_DOWNLOAD_DIR=C:\Clips` in `.env` and the same buttons copy each finished clip into that folder instead,
+`NAREZALKA_DOWNLOAD_DIR=C:\Clips` in `.env` and the same buttons copy each finished clip into that folder instead,
 named after its title; a name that already exists gets ` (2)`. The folder is created if needed. This is off when
 accounts are on, so several people never write into one shared folder. For the Windows app, put the same line in
 the `.env` next to `narezalka.exe`.
@@ -201,7 +201,7 @@ If you installed it with git, `git pull && pip install -r requirements.txt` and 
 `git pull && docker compose up -d --build`).
 
 If you want the in-dashboard "new version" notice, point it at your own repository: set
-`PEAKCUT_UPDATE_REPO=owner/repo` and `PEAKCUT_UPDATE_CHECK=1` in `.env`. It then asks GitHub once a minute, and
+`NAREZALKA_UPDATE_REPO=owner/repo` and `NAREZALKA_UPDATE_CHECK=1` in `.env`. It then asks GitHub once a minute, and
 only the two commit ids are sent.
 
 ## Deploy

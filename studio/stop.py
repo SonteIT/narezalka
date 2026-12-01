@@ -15,7 +15,7 @@ class Stopped(Exception):
     """This work was stopped by the person who started it."""
 
 
-_current = contextvars.ContextVar("peakcut_stop", default=None)
+_current = contextvars.ContextVar("narezalka_stop", default=None)
 
 
 class Token:

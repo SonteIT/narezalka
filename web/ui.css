@@ -1,4 +1,4 @@
-/* PeakCut / narezalka — shared design system: black + blue neon.
+/* narezalka — shared design system: black + blue neon.
    Loaded first by every page; page-level styles (inline <style>) still win where they exist.
    One source of truth for colour tokens, focus, scrollbars and small shared primitives. */
 :root{

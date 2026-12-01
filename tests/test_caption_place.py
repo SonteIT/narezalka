@@ -7,10 +7,10 @@ import shutil
 import sys
 import tempfile
 
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-capplace-")
+os.environ["NAREZALKA_DATA"] = tempfile.mkdtemp(prefix="pc-capplace-")
 os.environ["DATABASE_URL"] = ""
-os.environ["PEAKCUT_ACCOUNTS"] = "0"     # the page acts as its owner; the HTTP checks below need no sign-in
-os.environ["PEAKCUT_CAPTION_LANG"] = "en"
+os.environ["NAREZALKA_ACCOUNTS"] = "0"     # the page acts as its owner; the HTTP checks below need no sign-in
+os.environ["NAREZALKA_CAPTION_LANG"] = "en"
 sys.path.insert(0, ".")
 from pathlib import Path  # noqa: E402
 from unittest.mock import patch  # noqa: E402
@@ -91,7 +91,7 @@ check("...above the frame is refused there too", raises(lambda: jobs.clean_optio
 check("...and the size is clamped there too", jobs.clean_options({"caption_scale": 5})["caption_scale"], 3.0)
 
 # ---- the renderer is handed the place, and older clips keep their old percentage
-out = Path(os.environ["PEAKCUT_DATA"]) / "out"
+out = Path(os.environ["NAREZALKA_DATA"]) / "out"
 with patch.object(render, "build_ass", return_value="") as built, patch.object(render, "_render_in", return_value={"file": "a.mp4"}):
     render.render_clip(Path("x.mp4"), out, "a", {"id": "a", "start": 0, "end": 2, "caption_x": .3, "caption_y": .7,
                                                 "caption_scale": 2}, WORDS, 1920, 1080)
@@ -157,5 +157,5 @@ check("an unknown video is not found", r.status_code, 404)
 
 print("ALL PASSED" if not fails else f"{len(fails)} failed")
 db.engine.dispose()
-shutil.rmtree(os.environ["PEAKCUT_DATA"], ignore_errors=True)
+shutil.rmtree(os.environ["NAREZALKA_DATA"], ignore_errors=True)
 sys.exit(1 if fails else 0)

@@ -10,11 +10,11 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=${TRAEFIK_NETWORK:-proxy}
-      - traefik.http.routers.peakcut.rule=Host(`${PEAKCUT_DOMAIN}`)
-      - traefik.http.routers.peakcut.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
-      - traefik.http.routers.peakcut.tls=true
-      - traefik.http.routers.peakcut.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
-      - traefik.http.services.peakcut.loadbalancer.server.port=8765
+      - traefik.http.routers.narezalka.rule=Host(`${NAREZALKA_DOMAIN}`)
+      - traefik.http.routers.narezalka.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.narezalka.tls=true
+      - traefik.http.routers.narezalka.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.services.narezalka.loadbalancer.server.port=8765
 
 networks:
   proxy:

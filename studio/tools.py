@@ -26,8 +26,8 @@ def _places() -> list:
         exe_dir = Path(sys.executable).resolve().parent
         out[:0] = [exe_dir / "ffmpeg" / "bin", exe_dir / "bin", exe_dir]
     env = os.environ.get
-    if env("PEAKCUT_FFMPEG_DIR"):                    # the folder that holds ffmpeg, if it lives somewhere unusual
-        out.insert(0, Path(env("PEAKCUT_FFMPEG_DIR")))
+    if env("NAREZALKA_FFMPEG_DIR"):                    # the folder that holds ffmpeg, if it lives somewhere unusual
+        out.insert(0, Path(env("NAREZALKA_FFMPEG_DIR")))
     if sys.platform == "win32":
         local = Path(env("LOCALAPPDATA") or "")
         if str(local) not in ("", "."):

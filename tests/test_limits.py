@@ -1,11 +1,11 @@
 """No limits by default on your own narezalka: many recordings at once (each kept with its own creator), twenty videos
 at once, any number of creators. Runs against the code directly, with its own empty data folder."""
 import os, sys, tempfile
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-lim-")
-for k in ("PEAKCUT_MAX_LIVE_PER_USER", "PEAKCUT_MAX_JOBS_PER_USER", "PEAKCUT_MAX_UPLOAD_MB", "PEAKCUT_MAX_VIDEO_HOURS",
-          "PEAKCUT_MAX_LIVE_HOURS", "PEAKCUT_MAX_USER_GB", "PEAKCUT_MAX_CREATORS", "PEAKCUT_MAX_BAITS"):
+os.environ["NAREZALKA_DATA"] = tempfile.mkdtemp(prefix="pc-lim-")
+for k in ("NAREZALKA_MAX_LIVE_PER_USER", "NAREZALKA_MAX_JOBS_PER_USER", "NAREZALKA_MAX_UPLOAD_MB", "NAREZALKA_MAX_VIDEO_HOURS",
+          "NAREZALKA_MAX_LIVE_HOURS", "NAREZALKA_MAX_USER_GB", "NAREZALKA_MAX_CREATORS", "NAREZALKA_MAX_BAITS"):
     os.environ.pop(k, None)
-os.environ.update(DATABASE_URL="", PEAKCUT_MAX_LIVE="20")
+os.environ.update(DATABASE_URL="", NAREZALKA_MAX_LIVE="20")
 sys.path.insert(0, ".")
 from studio import auth, config, creators, ctx, db, live, load
 db.init()
@@ -40,5 +40,5 @@ with ctx.as_user(u.id):
     check("the same creator is not recorded twice at once", "already being recorded" in again, True)
 
 print("ALL PASSED" if not fails else f"{len(fails)} failed")
-import shutil; db.engine.dispose(); shutil.rmtree(os.environ["PEAKCUT_DATA"], ignore_errors=True)
+import shutil; db.engine.dispose(); shutil.rmtree(os.environ["NAREZALKA_DATA"], ignore_errors=True)
 sys.exit(1 if fails else 0)

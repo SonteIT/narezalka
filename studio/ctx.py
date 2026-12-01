@@ -11,7 +11,7 @@ import threading
 
 from . import stop
 
-_uid = contextvars.ContextVar("peakcut_uid", default=None)
+_uid = contextvars.ContextVar("narezalka_uid", default=None)
 
 
 class NoUser(RuntimeError):

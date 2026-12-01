@@ -20,23 +20,23 @@ except AttributeError:
     pass
 
 ROOT = Path(__file__).resolve().parent.parent
-PORT = int(os.environ.get("PEAKCUT_TEST_PORT", "8799"))
+PORT = int(os.environ.get("NAREZALKA_TEST_PORT", "8799"))
 BASE = f"http://127.0.0.1:{PORT}"
 
 
 def main() -> int:
-    data = Path(tempfile.mkdtemp(prefix="peakcut-test-"))
-    env = {**os.environ, "PEAKCUT_DATA": str(data), "PEAKCUT_PORT": str(PORT), "PEAKCUT_PUBLIC_URL": BASE,
-           "PEAKCUT_HOST": "127.0.0.1", "PEAKCUT_AUTO_RELOAD": "0", "DATABASE_URL": "", "PYTHONIOENCODING": "utf-8",
+    data = Path(tempfile.mkdtemp(prefix="narezalka-test-"))
+    env = {**os.environ, "NAREZALKA_DATA": str(data), "NAREZALKA_PORT": str(PORT), "NAREZALKA_PUBLIC_URL": BASE,
+           "NAREZALKA_HOST": "127.0.0.1", "NAREZALKA_AUTO_RELOAD": "0", "DATABASE_URL": "", "PYTHONIOENCODING": "utf-8",
            # On Windows a system proxy can swallow 127.0.0.1 and make the little readiness check fail.
            "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost",
-           "PEAKCUT_ACCOUNTS": "1", "PEAKCUT_FETCH_MODEL": "0", "PEAKCUT_UPDATE_CHECK": "0",                   # these tests are about people signing in; tests/test_local.py covers the default
+           "NAREZALKA_ACCOUNTS": "1", "NAREZALKA_FETCH_MODEL": "0", "NAREZALKA_UPDATE_CHECK": "0",                   # these tests are about people signing in; tests/test_local.py covers the default
            # nothing outside this machine is contacted: no AI, no email, no Google sign-in
-           "PEAKCUT_SMTP_HOST": "", "PEAKCUT_VERIFY_EMAIL": "1",   # the tests cover the confirm-your-email rule
+           "NAREZALKA_SMTP_HOST": "", "NAREZALKA_VERIFY_EMAIL": "1",   # the tests cover the confirm-your-email rule
            "GOOGLE_CLIENT_ID": "", "GOOGLE_CLIENT_SECRET": "", "GOOGLE_CLIENT_FILE": "", "PYTHONUNBUFFERED": "1",
-           "PEAKCUT_AI_KEY": "", "PEAKCUT_AI_KEY_FILE": "", "PEAKCUT_AI_MODELS": "",
-           "PEAKCUT_UPLOAD_PART_MB": "5", "PEAKCUT_MAX_UPLOAD_MB": "64",
-           "PEAKCUT_ASR_BACKEND": "parakeet"}     # keep the English model: nothing here should download Whisper
+           "NAREZALKA_AI_KEY": "", "NAREZALKA_AI_KEY_FILE": "", "NAREZALKA_AI_MODELS": "",
+           "NAREZALKA_UPLOAD_PART_MB": "5", "NAREZALKA_MAX_UPLOAD_MB": "64",
+           "NAREZALKA_ASR_BACKEND": "parakeet"}     # keep the English model: nothing here should download Whisper
     log = data / "server.log"
     failed = []
     # A system proxy can swallow 127.0.0.1 (the comment above is about this machine). The checks below run in this

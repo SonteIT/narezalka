@@ -10,10 +10,10 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-whole-")
+os.environ["NAREZALKA_DATA"] = tempfile.mkdtemp(prefix="pc-whole-")
 os.environ["DATABASE_URL"] = ""
-os.environ["PEAKCUT_FETCH_MODEL"] = "0"
-os.environ["PEAKCUT_UPDATE_CHECK"] = "0"
+os.environ["NAREZALKA_FETCH_MODEL"] = "0"
+os.environ["NAREZALKA_UPDATE_CHECK"] = "0"
 sys.path.insert(0, ".")
 from studio import auth, ctx, db, jobs, media, transcribe  # noqa: E402
 
@@ -128,6 +128,6 @@ else:
 
 print("ALL PASSED" if not fails else f"{len(fails)} failed")
 db.engine.dispose()
-shutil.rmtree(os.environ["PEAKCUT_DATA"], ignore_errors=True)
+shutil.rmtree(os.environ["NAREZALKA_DATA"], ignore_errors=True)
 shutil.rmtree(work, ignore_errors=True)
 sys.exit(1 if fails else 0)

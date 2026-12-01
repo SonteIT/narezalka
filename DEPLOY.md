@@ -13,11 +13,11 @@ narezalka runs as three containers on one Linux server: the app, PostgreSQL, and
 ## Steps
 
 1. Copy this folder to the server (or `git clone` it there).
-2. `cp .env.example .env` and fill it in: the AI lines, `PEAKCUT_DOMAIN`, `POSTGRES_PASSWORD`, and
+2. `cp .env.example .env` and fill it in: the AI lines, `NAREZALKA_DOMAIN`, `POSTGRES_PASSWORD`, and
    `COMPOSE_PROFILES=own-https` if the server is narezalka's alone. Put key files, if you use files, in `./secrets/`.
 3. `docker compose up -d --build`
    The first start downloads the speech model (about 480 MB) and creates the database tables.
-4. Open `https://your-domain` and sign up. With Docker, accounts are on (`PEAKCUT_ACCOUNTS=1`), so everyone signs in.
+4. Open `https://your-domain` and sign up. With Docker, accounts are on (`NAREZALKA_ACCOUNTS=1`), so everyone signs in.
    Every new account is a normal user.
 5. Make yourself an admin, on the server: `docker compose exec app python -m studio.admin grant you@example.com`
    The admin dashboard is then at `https://your-domain/admin`. It answers "not found" for everyone who is not an
@@ -54,15 +54,15 @@ until then uploads from the API stay private.
 
 ## Email
 
-Set the `PEAKCUT_SMTP_*` lines and `PEAKCUT_MAIL_FROM` to send password-reset and confirmation emails through any
-SMTP service. On a public site also set `PEAKCUT_VERIFY_EMAIL=1`, so people confirm their address before clipping.
+Set the `NAREZALKA_SMTP_*` lines and `NAREZALKA_MAIL_FROM` to send password-reset and confirmation emails through any
+SMTP service. On a public site also set `NAREZALKA_VERIFY_EMAIL=1`, so people confirm their address before clipping.
 Without SMTP on an HTTPS site, no reset emails can be sent.
 
 ## Good to know
 
 - **Data**: everything lives in two Docker volumes, `pgdata` (accounts, AI usage) and `data` (videos, clips).
-  Back both up. `docker compose exec db pg_dump -U peakcut peakcut > backup.sql` dumps the database.
-- **Capacity**: `PEAKCUT_JOB_WORKERS` is how many videos are processed at once; `PEAKCUT_MAX_LIVE` is how many live
+  Back both up. `docker compose exec db pg_dump -U narezalka narezalka > backup.sql` dumps the database.
+- **Capacity**: `NAREZALKA_JOB_WORKERS` is how many videos are processed at once; `NAREZALKA_MAX_LIVE` is how many live
   streams are recorded at once. Raise them only as far as the CPU allows.
 - **One server only**: jobs and live recordings run inside the app process. Do not start a second copy of the app
   against the same data.
@@ -77,25 +77,25 @@ Without SMTP on an HTTPS site, no reset emails can be sent.
 ## A server that already runs other sites
 
 Leave `COMPOSE_PROFILES=own-https` out of `.env`. narezalka then listens only on `127.0.0.1:8765` and the web
-server that is already there forwards the domain to it: see `deploy/nginx-peakcut.conf`, or
+server that is already there forwards the domain to it: see `deploy/nginx-narezalka.conf`, or
 `deploy/docker-compose.traefik.yml` for Traefik.
 
 ## Cloudflare CDN in front
 
 With the record proxied (orange cloud):
 
-- Set `PEAKCUT_CLIENT_IP_HEADER=CF-Connecting-IP` in `.env`, so rate limits see each visitor, not Cloudflare. The
+- Set `NAREZALKA_CLIENT_IP_HEADER=CF-Connecting-IP` in `.env`, so rate limits see each visitor, not Cloudflare. The
   header is only believed for connections that really come from Cloudflare's address ranges.
 - Images, videos and scripts under `/brand/` and `/assets/` are cached by Cloudflare automatically. Signed-in
   pages, clips and the API send `private` or `no-store` and are never cached by Cloudflare.
 - Use SSL/TLS mode Full (strict) with a Cloudflare origin certificate in `secrets/` and
-  `PEAKCUT_CADDYFILE=Caddyfile.origin`.
+  `NAREZALKA_CADDYFILE=Caddyfile.origin`.
 - Cloudflare's standard plans refuse requests over 100 MB. narezalka sends big uploads in pieces
-  (`PEAKCUT_UPLOAD_PART_MB`, 40 by default), so large files still work.
+  (`NAREZALKA_UPLOAD_PART_MB`, 40 by default), so large files still work.
 
 ## Speech to text on a graphics card
 
 Optional. A second machine with an NVIDIA card can do most of the transcription much faster:
-`deploy/gpu/docker-compose.yml` runs it, and `PEAKCUT_ASR_URL` plus `PEAKCUT_ASR_TOKEN` on the main server point
+`deploy/gpu/docker-compose.yml` runs it, and `NAREZALKA_ASR_URL` plus `NAREZALKA_ASR_TOKEN` on the main server point
 at it. Keep its port closed to the internet. If it is unreachable, the main server carries on with its own
 processor.

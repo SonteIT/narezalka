@@ -54,22 +54,22 @@ def _load_env(path: Path):
 
 
 def _dirs():
-    wanted = os.environ.get("PEAKCUT_DATA")
+    wanted = os.environ.get("NAREZALKA_DATA")
     if wanted:
         data = Path(wanted).expanduser()
         if not _write_test(data):
             raise RuntimeError(f"Папка данных {data} недоступна для записи.")
-        storage = Path(os.environ.get("PEAKCUT_STORAGE_FILE") or data / "storage.json")
+        storage = Path(os.environ.get("NAREZALKA_STORAGE_FILE") or data / "storage.json")
         return data, storage
     base = _base()
     portable = base / "data"
     if _write_test(portable):
-        return portable, Path(os.environ.get("PEAKCUT_STORAGE_FILE") or base / "storage.json")
+        return portable, Path(os.environ.get("NAREZALKA_STORAGE_FILE") or base / "storage.json")
     local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / NAME
     data = local / "data"
     if not _write_test(data):
         raise RuntimeError(f"Не удалось создать папку данных ни рядом с программой, ни в {local}.")
-    return data, Path(os.environ.get("PEAKCUT_STORAGE_FILE") or local / "storage.json")
+    return data, Path(os.environ.get("NAREZALKA_STORAGE_FILE") or local / "storage.json")
 
 
 class _Tee:
@@ -130,14 +130,14 @@ def _free(port: int) -> bool:
 
 
 def _choose_port() -> int:
-    wanted = os.environ.get("PEAKCUT_PORT")
+    wanted = os.environ.get("NAREZALKA_PORT")
     if wanted:
         try:
             port = int(wanted)
         except ValueError:
-            raise RuntimeError(f"PEAKCUT_PORT={wanted!r} — это не номер порта.")
+            raise RuntimeError(f"NAREZALKA_PORT={wanted!r} — это не номер порта.")
         if not _free(port):
-            raise RuntimeError(f"Порт {port} занят другой программой. Закройте её или укажите другой PEAKCUT_PORT.")
+            raise RuntimeError(f"Порт {port} занят другой программой. Закройте её или укажите другой NAREZALKA_PORT.")
         return port
     for port in range(8765, 8786):
         if _free(port):
@@ -204,29 +204,29 @@ def main():
         multiprocessing.freeze_support()
     _load_env(_base() / ".env")
     DATA, STORAGE = _dirs()
-    os.environ["PEAKCUT_DATA"] = str(DATA)
-    os.environ.setdefault("PEAKCUT_STORAGE_FILE", str(STORAGE))
+    os.environ["NAREZALKA_DATA"] = str(DATA)
+    os.environ.setdefault("NAREZALKA_STORAGE_FILE", str(STORAGE))
     _setup_logging(DATA)
     RUNTIME = DATA / "runtime.json"
     logging.info("narezalka desktop starting; data=%s", DATA)
 
     check = "--check" in sys.argv
     if not check and not _single_instance():
-        url = _existing_url() or f"http://127.0.0.1:{os.environ.get('PEAKCUT_PORT') or 8765}/app"
+        url = _existing_url() or f"http://127.0.0.1:{os.environ.get('NAREZALKA_PORT') or 8765}/app"
         webbrowser.open(url)
         _message("narezalka уже запущена в другом окне — открыл её страницу.")
         return
 
     port = _choose_port()
-    os.environ.setdefault("PEAKCUT_HOST", "127.0.0.1")
-    os.environ["PEAKCUT_PORT"] = str(port)
-    os.environ.setdefault("PEAKCUT_PUBLIC_URL", f"http://127.0.0.1:{port}")
-    os.environ["PEAKCUT_AUTO_RELOAD"] = "0"
+    os.environ.setdefault("NAREZALKA_HOST", "127.0.0.1")
+    os.environ["NAREZALKA_PORT"] = str(port)
+    os.environ.setdefault("NAREZALKA_PUBLIC_URL", f"http://127.0.0.1:{port}")
+    os.environ["NAREZALKA_AUTO_RELOAD"] = "0"
 
     import uvicorn
     from studio.server import app
 
-    config = uvicorn.Config(app, host=os.environ["PEAKCUT_HOST"], port=port, log_level="warning",
+    config = uvicorn.Config(app, host=os.environ["NAREZALKA_HOST"], port=port, log_level="warning",
                             backlog=4096, log_config=None)
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, name="narezalka-server", daemon=True)

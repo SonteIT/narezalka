@@ -1488,7 +1488,7 @@ async function openFeedback(kind = "bug", context = "") {
 }
 function updateHow() {
   const up = S.status?.update, d = $("#formdlg"); if (!up || d.open) return;
-  const ai = "Обнови папку narezalka до последней версии с GitHub (git pull), сохрани мой .env и папку data как есть, установи новые зависимости и перезапусти narezalka. Сначала прочитай AGENTS.md: если путь к папке длинный или она внутри временного или ассистентского рабочего пространства, спроси меня перед переносом в короткую папку вроде C:\\peakcut, и никогда ничего не удаляй без разрешения.";
+  const ai = "Обнови папку narezalka до последней версии с GitHub (git pull), сохрани мой .env и папку data как есть, установи новые зависимости и перезапусти narezalka. Сначала прочитай AGENTS.md: если путь к папке длинный или она внутри временного или ассистентского рабочего пространства, спроси меня перед переносом в короткую папку вроде C:\\narezalka, и никогда ничего не удаляй без разрешения.";
   const cmd = (label, text) => `<h3>${label}</h3><div class="cmd"><code>${esc(text)}</code><button class="btn sm" type="button" data-act="copytext" data-t="${esc(text)}">${ic("copy")}Копировать</button></div>`;
   d.innerHTML = `<form method="dialog" class="dlg upd"><h2>${up.restart ? "Новая версия готова" : "Вышла новая версия narezalka"}</h2>
     <p class="help">${up.restart ? "Новые файлы уже в папке narezalka. <b>Закройте narezalka и запустите снова</b>, чтобы использовать их." : `У вас <b>${esc(up.current)}</b>. ${up.behind ? `С тех пор добавлено обновлений: ${up.behind}.` : "С тех пор добавлены новые изменения."}`} Настройки, ключи и клипы останутся как есть.</p>
@@ -1496,7 +1496,7 @@ function updateHow() {
     ${up.restart ? "" : cmd("Попросите ИИ-ассистента (Claude, Cursor, Copilot...)", ai) + cmd("Или выполните сами в папке narezalka", "git pull && pip install -r requirements.txt")}
     <p class="sub">${up.restart ? "" : "Затем остановите narezalka и запустите снова. С Docker выполните <code>git pull && docker compose up -d --build</code> вместо этого. "}<a class="lnk" href="${esc(up.url)}" target="_blank" rel="noopener">Все изменения на GitHub</a></p>
     <div class="dlg-foot"><button class="btn" value="later">Напомнить в следующей версии</button><button class="btn primary" value="ok" autofocus>Понятно</button></div></form>`;
-  d.onclose = () => { if (d.returnValue === "later") { try { localStorage.setItem("peakcut_update_seen", up.latest); } catch {} drawShell(); } };
+  d.onclose = () => { if (d.returnValue === "later") { try { localStorage.setItem("narezalka_update_seen", up.latest); } catch {} drawShell(); } };
   d.returnValue = "ok"; d.showModal();
 }
 function greeting() { const h = new Date().getHours(); return h < 12 ? "Доброе утро" : h < 18 ? "Добрый день" : "Добрый вечер"; }
@@ -1558,7 +1558,7 @@ function drawShell() {  const nav = (v, icon, label, extra = "") => `<button cla
   const kk = S.status.ai;
   const up = S.status.update;
   let upSeen = "";
-  try { upSeen = localStorage.getItem("peakcut_update_seen") || ""; } catch {}
+  try { upSeen = localStorage.getItem("narezalka_update_seen") || ""; } catch {}
   const upBar = up && up.latest !== upSeen ? `<div class="vb" role="status">${ic("up")}<span>${up.restart ? "<b>Новая версия загружена.</b> Закройте narezalka и запустите снова чтобы использовать её." : `Вышла новая версия narezalka${up.behind ? `: <b>${up.behind} update${up.behind === 1 ? "" : "s"}</b> с вашей` : ""}.`}</span>
     <button class="btn sm primary" data-act="updhow">${up.restart ? "Что нового" : "Как обновить"}</button><button class="btn sm ghost" data-act="updlater" aria-label="Скрыть до следующей версии">Позже</button></div>` : "";
   const toolBar = S.status.no_ffmpeg ? `<div class="vb" role="alert">${ic("warn")}<span><b>narezalka пока не может делать клипы: ffmpeg не установлен на этом компьютере.</b> Откройте терминал и выполните <code>winget install Gyan.FFmpeg</code> (Mac: <code>brew install ffmpeg</code>, Linux: <code>sudo apt install ffmpeg</code>), затем закройте narezalka и запустите снова.</span></div>` : "";
@@ -2818,7 +2818,7 @@ async function drawSettings() {
           <div class="stor-path"><code>${esc(s.path)}</code>${s.local ? `<button class="btn" data-act="storopen">${ic("folder")}Открыть папку</button>` : ""}</div>
           <div class="stor-bar ${s.full ? "low" : ""}" role="img" aria-label="Занято ${Math.round(usedPct)}% диска"><i style="width:${usedPct}%"></i></div>
           <div class="stor-nums"><span>narezalka использует <b>${gb(s.used_gb)}</b></span><span><b>${gb(s.free_gb)}</b> свободно из ${gb(s.total_gb)} на ${esc(s.drive)}</span></div>
-          ${s.fixed ? `<p class="sub" style="margin-top:16px">Папка задана через PEAKCUT_DATA в файле .env. Измените её там или удалите эту строку, чтобы выбирать папку здесь.</p>`
+          ${s.fixed ? `<p class="sub" style="margin-top:16px">Папка задана через NAREZALKA_DATA в файле .env. Измените её там или удалите эту строку, чтобы выбирать папку здесь.</p>`
             : S.storOpen ? `<div class="stor-change"><label class="f">Новая папка<span class="with"><input id="stor_new" placeholder="Например D:\\narezalka" spellcheck="false" value="${esc(S.storNew || "")}">${s.local ? `<button class="btn" type="button" data-act="storpick">Выбрать</button>` : ""}</span></label>
                 <label class="ck"><input type="checkbox" id="stor_move" checked>Перенести туда всё из текущей папки</label>
                 <p class="sub">Изменение применится при следующем запуске narezalka, поэтому ничего не переносится во время создания видео.</p>
@@ -3937,7 +3937,7 @@ document.addEventListener("click", async e => {
     if (a === "tour") return startTour();
     if (a === "settab") { e.preventDefault(); S.stab = d.k; remember("settings", d.k); return drawSettings(); }
     if (a === "updhow") return updateHow();
-    if (a === "updlater") { try { localStorage.setItem("peakcut_update_seen", S.status.update?.latest || ""); } catch {} return drawShell(); }
+    if (a === "updlater") { try { localStorage.setItem("narezalka_update_seen", S.status.update?.latest || ""); } catch {} return drawShell(); }
     if (a === "storopen") { await send("/api/storage/open"); return; }
     if (a === "storchange") { S.storOpen = !S.storOpen; S.storNew = ""; return drawSettings(); }
     if (a === "storpick") {
@@ -3988,8 +3988,8 @@ $("#main").addEventListener("scroll", () => $(".topbar").classList.toggle("stuck
   await tick();
   { const [v, tab] = location.pathname.startsWith("/app/") ? fromPath(location.pathname) : ["overview", "clips"]; go(v, tab, true); remember(S.view, S.ctab, "replace"); }
   try {  // a link pasted on the home page before signing up
-    const link = sessionStorage.getItem("peakcut_link");
-    if (link) { sessionStorage.removeItem("peakcut_link"); go("overview"); $("#url").value = link; onLink($("#url")); $("#url").focus(); toast("Ссылка готова. Нажмите «Сделать клипы».", "ok"); }
+    const link = sessionStorage.getItem("narezalka_link");
+    if (link) { sessionStorage.removeItem("narezalka_link"); go("overview"); $("#url").value = link; onLink($("#url")); $("#url").focus(); toast("Ссылка готова. Нажмите «Сделать клипы».", "ok"); }
   } catch {}
   loop();
   if (S.status.tour && !$("#formdlg").open) setTimeout(startTour, 500);   // once, the first time someone signs in

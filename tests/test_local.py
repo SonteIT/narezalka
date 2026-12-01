@@ -6,9 +6,9 @@ import shutil
 import sys
 import tempfile
 
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-local-")
-os.environ.update(DATABASE_URL="", PEAKCUT_ACCOUNTS="0", PEAKCUT_AI_PROVIDER="gemini", PEAKCUT_AI_MODELS="", PEAKCUT_AI_KEY="",
-                  PEAKCUT_AI_KEY_FILE="", PEAKCUT_AI_BASE_URL="", PEAKCUT_PUBLIC_URL="http://127.0.0.1:8765")
+os.environ["NAREZALKA_DATA"] = tempfile.mkdtemp(prefix="pc-local-")
+os.environ.update(DATABASE_URL="", NAREZALKA_ACCOUNTS="0", NAREZALKA_AI_PROVIDER="gemini", NAREZALKA_AI_MODELS="", NAREZALKA_AI_KEY="",
+                  NAREZALKA_AI_KEY_FILE="", NAREZALKA_AI_BASE_URL="", NAREZALKA_PUBLIC_URL="http://127.0.0.1:8765")
 sys.path.insert(0, ".")
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -154,5 +154,5 @@ config.DOWNLOAD_DIR = ""
 print("ALL PASSED" if not fails else f"{len(fails)} failed")
 shutil.rmtree(folder, ignore_errors=True)
 db.engine.dispose()
-shutil.rmtree(os.environ["PEAKCUT_DATA"], ignore_errors=True)
+shutil.rmtree(os.environ["NAREZALKA_DATA"], ignore_errors=True)
 sys.exit(1 if fails else 0)

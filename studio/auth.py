@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 from . import config, db
 
-COOKIE = "peakcut_session"
+COOKIE = "narezalka_session"
 # No commas, semicolons, quotes, brackets or backslashes: in an email header those turn one address into several.
 EMAIL_RE = re.compile(r"^[^@\s,;:<>\"()\[\]\\]{1,64}@[^@\s,;:<>\"()\[\]\\]{1,180}\.[A-Za-z]{2,24}$")
 _SCRYPT = {"n": 2 ** 15, "r": 8, "p": 1}

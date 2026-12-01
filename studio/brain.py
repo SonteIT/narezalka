@@ -634,7 +634,7 @@ def judge_signals(z, chat, start, now, unit="messages", timeout=None):
 FIX_SCHEMA = {"type": "ARRAY", "items": {"type": "STRING"}}
 # Languages whose captions keep the words that were said: English as it is, Hindi and Urdu in Roman letters.
 KEEP_LANGS = ("en", "hi", "ur")
-# The language the captions are written in (config.CAPTION_LANG, PEAKCUT_CAPTION_LANG). English is the default;
+# The language the captions are written in (config.CAPTION_LANG, NAREZALKA_CAPTION_LANG). English is the default;
 # "ru" keeps Russian speech as it is and has the AI translate everything else into Russian.
 LANG_NAMES = {"en": "English", "ru": "Russian"}
 

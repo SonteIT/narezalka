@@ -5,10 +5,10 @@ import shutil
 import sys
 import tempfile
 
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-whisper-")
+os.environ["NAREZALKA_DATA"] = tempfile.mkdtemp(prefix="pc-whisper-")
 os.environ["DATABASE_URL"] = ""
-os.environ.update(PEAKCUT_ASR_BACKEND="whisper", PEAKCUT_CAPTION_LANG="ru")
-os.environ.pop("PEAKCUT_ASR_LANG", None)
+os.environ.update(NAREZALKA_ASR_BACKEND="whisper", NAREZALKA_CAPTION_LANG="ru")
+os.environ.pop("NAREZALKA_ASR_LANG", None)
 sys.path.insert(0, ".")
 from studio import brain, config, fetch_model, roman, transcribe      # noqa: E402
 
@@ -27,7 +27,7 @@ check("...and it is the model the downloader looks for", fetch_model._whisper(),
 
 # ---- what counts as a whole model
 d = config.WHISPER_MODEL_DIR
-assert str(d).startswith(os.environ["PEAKCUT_DATA"]), "the test must only touch its own folder"
+assert str(d).startswith(os.environ["NAREZALKA_DATA"]), "the test must only touch its own folder"
 check("no model to begin with", fetch_model.ready(), False)
 d.mkdir(parents=True)
 for name, least in fetch_model.WHISPER_FILES.items():
@@ -91,6 +91,6 @@ got = brain.captions(en, "", "", target="ru")
 check("English heard by Whisper is translated into Russian",
       (any(roman.is_cyrillic(w["w"]) for w in got), "Caption translation" in calls), (True, True))
 
-shutil.rmtree(os.environ["PEAKCUT_DATA"], ignore_errors=True)
+shutil.rmtree(os.environ["NAREZALKA_DATA"], ignore_errors=True)
 print("ALL PASSED" if not fails else f"{len(fails)} failed")
 sys.exit(1 if fails else 0)

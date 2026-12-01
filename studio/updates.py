@@ -6,9 +6,9 @@ request to the same address `git` itself uses, which has no hourly allowance to 
 changes does it ask GitHub's API what was added, to show the list. Nothing about this computer or its users is
 sent. The owner sees a notice in the dashboard within a minute or two, with no restart.
 
-    PEAKCUT_UPDATE_REPO     where to look (default: none, so the check stays off; a fork points at itself)
-    PEAKCUT_UPDATE_BRANCH   which branch (default: main)
-    PEAKCUT_UPDATE_CHECK=1  look for updates (default: off)"""
+    NAREZALKA_UPDATE_REPO     where to look (default: none, so the check stays off; a fork points at itself)
+    NAREZALKA_UPDATE_BRANCH   which branch (default: main)
+    NAREZALKA_UPDATE_CHECK=1  look for updates (default: off)"""
 import re
 import threading
 import time
@@ -17,9 +17,9 @@ import httpx
 
 from . import config
 
-REPO = (config.env("PEAKCUT_UPDATE_REPO") or "").strip().strip("/")
-BRANCH = (config.env("PEAKCUT_UPDATE_BRANCH") or "main").strip()
-ON = config.env("PEAKCUT_UPDATE_CHECK", "0") != "0" and bool(re.fullmatch(r"[\w.\-]+/[\w.\-]+", REPO))
+REPO = (config.env("NAREZALKA_UPDATE_REPO") or "").strip().strip("/")
+BRANCH = (config.env("NAREZALKA_UPDATE_BRANCH") or "main").strip()
+ON = config.env("NAREZALKA_UPDATE_CHECK", "0") != "0" and bool(re.fullmatch(r"[\w.\-]+/[\w.\-]+", REPO))
 EVERY = 60
 UA = {"User-Agent": "narezalka-update-check"}
 _state = {"checked": 0.0, "result": None, "seen": "", "notes": None}

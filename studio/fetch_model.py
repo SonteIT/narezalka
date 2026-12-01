@@ -3,8 +3,8 @@
 Nothing has to be run by hand. (python -m studio.fetch_model still works, for getting it ahead of time.)
 
 Two models exist. Parakeet is English-only, about 480 MB, and is the default. Whisper is multilingual, about 460 MB
-for the "small" size, and is used when the captions are in another language (PEAKCUT_CAPTION_LANG) or when
-PEAKCUT_ASR_BACKEND=whisper. Either is unpacked next to where it will live and moved into place only when it is
+for the "small" size, and is used when the captions are in another language (NAREZALKA_CAPTION_LANG) or when
+NAREZALKA_ASR_BACKEND=whisper. Either is unpacked next to where it will live and moved into place only when it is
 whole, so a download that was cut off can never leave half a model behind."""
 import re
 import shutil

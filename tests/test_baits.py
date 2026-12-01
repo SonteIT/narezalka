@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image
 
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-baits-")
+os.environ["NAREZALKA_DATA"] = tempfile.mkdtemp(prefix="pc-baits-")
 os.environ["DATABASE_URL"] = ""
 sys.path.insert(0, ".")
 from studio import auth, baits, ctx, db, jobs, media, render  # noqa: E402
@@ -281,5 +281,5 @@ with ctx.as_user(v.id):
 print("ALL PASSED" if not fails else f"{len(fails)} failed")
 db.engine.dispose()
 shutil.rmtree(work, ignore_errors=True)
-shutil.rmtree(os.environ["PEAKCUT_DATA"], ignore_errors=True)
+shutil.rmtree(os.environ["NAREZALKA_DATA"], ignore_errors=True)
 sys.exit(1 if fails else 0)
