@@ -1,4 +1,4 @@
-﻿"""Turns a time range into a vertical clip: 9:16 layout, bouncy word captions, hook title, cover."""
+"""Turns a time range into a vertical clip: 9:16 layout, bouncy word captions, hook title, cover."""
 import math
 import re
 import shutil
@@ -12,14 +12,14 @@ W, H = config.OUT_W, config.OUT_H
 
 # ASS colours are &HBBGGRR. `size` is the ASS font size (line height); _Font turns it into real pixels.
 STYLES = {
-    "bounce": {"label": "РџСЂС‹Р¶РѕРє", "font": "Poppins ExtraBold", "size": 132, "base": "FFFFFF", "active": "00F0FF",
+    "bounce": {"label": "Прыжок", "font": "Poppins ExtraBold", "size": 132, "base": "FFFFFF", "active": "00F0FF",
                "strong": "FFFFFF", "outline": 7, "pop": 112, "upper": True, "per": 3},
-    "hype": {"label": "РҐР°Р№Рї", "font": "Anton", "size": 152, "base": "FFFFFF", "active": "3C3CFF",
+    "hype": {"label": "Хайп", "font": "Anton", "size": 152, "base": "FFFFFF", "active": "3C3CFF",
              "strong": "00D7FF", "outline": 7, "pop": 114, "upper": True, "per": 2},
-    "clean": {"label": "Р§РёСЃС‚С‹Р№", "font": "Poppins ExtraBold", "size": 100, "base": "FFFFFF", "active": "6BD7FF",
+    "clean": {"label": "Чистый", "font": "Poppins ExtraBold", "size": 100, "base": "FFFFFF", "active": "6BD7FF",
               "strong": "FFFFFF", "outline": 5, "pop": 106, "upper": False, "per": 4},
     # White, heavy, one word at a time, black outline: the caption look of the reference video.
-    "story": {"label": "РСЃС‚РѕСЂРёСЏ", "font": "Montserrat Alternates ExtraBold", "size": 140, "base": "FFFFFF",
+    "story": {"label": "История", "font": "Montserrat Alternates ExtraBold", "size": 140, "base": "FFFFFF",
               "active": "FFFFFF", "strong": "FFFFFF", "outline": 5, "pop": 110, "upper": True, "per": 1},
 }
 HOOK = {"font": "Poppins ExtraBold", "size": 96, "ink": "14100E", "box": "FFFFFF", "pad_x": 36, "pad_y": 22, "radius": 26,
@@ -85,10 +85,10 @@ def install_fonts():
             shutil.copyfile(f, config.FONTS_DIR / f.name)
 
 
-LAYOUTS = {"blur": "РџРѕР»РЅС‹Р№ РєР°РґСЂ + СЂР°Р·РјС‹С‚С‹Р№ С„РѕРЅ", "zoom": "РЎ РїСЂРёР±Р»РёР¶РµРЅРёРµРј + СЂР°Р·РјС‹С‚С‹Р№ С„РѕРЅ", "crop": "Р—Р°РїРѕР»РЅРёС‚СЊ СЌРєСЂР°РЅ (С†РµРЅС‚СЂР°Р»СЊРЅР°СЏ РѕР±СЂРµР·РєР°)",
-           "left": "Р—Р°РїРѕР»РЅРёС‚СЊ СЌРєСЂР°РЅ, РѕСЃС‚Р°РІРёС‚СЊ Р»РµРІСѓСЋ С‡Р°СЃС‚СЊ", "right": "Р—Р°РїРѕР»РЅРёС‚СЊ СЌРєСЂР°РЅ, РѕСЃС‚Р°РІРёС‚СЊ РїСЂР°РІСѓСЋ С‡Р°СЃС‚СЊ",
-           "fit": "РџРѕР»РЅС‹Р№ РєР°РґСЂ РЅР° С‡С‘СЂРЅРѕРј", "split": "Р Р°Р·РґРµР»С‘РЅРЅС‹Р№ СЌРєСЂР°РЅ: Р»РµРІР°СЏ РїРѕР»РѕРІРёРЅР° СЃРІРµСЂС…Сѓ, РїСЂР°РІР°СЏ СЃРЅРёР·Сѓ (РґРІРѕРµ)",
-           "gameplay": "Р“РµР№РјРїР»РµР№ РЅР° РІРµСЃСЊ СЌРєСЂР°РЅ, РІРµР±РєР°РјРµСЂР° РІ СѓРіР»Сѓ"}
+LAYOUTS = {"blur": "Полный кадр + размытый фон", "zoom": "С приближением + размытый фон", "crop": "Заполнить экран (центральная обрезка)",
+           "left": "Заполнить экран, оставить левую часть", "right": "Заполнить экран, оставить правую часть",
+           "fit": "Полный кадр на чёрном", "split": "Разделённый экран: левая половина сверху, правая снизу (двое)",
+           "gameplay": "Геймплей на весь экран, вебкамера в углу"}
 _FILLS = ("crop", "left", "right", "gameplay")      # layouts where the picture covers the whole frame
 
 

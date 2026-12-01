@@ -34,3 +34,11 @@ venv/
 # ---- desktop build output
 build/
 dist/
+
+# ---- local scratch: never commit
+/_backup*/
+/PROMPT_*.md
+/*.mp4
+/*.jpg
+/*.png
+/models/

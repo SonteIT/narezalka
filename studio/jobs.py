@@ -225,7 +225,7 @@ def clean_editor(edit) -> dict:
     """The small video editor's own settings, each inside its allowed range. Raises ValueError on nonsense."""
     out = {}
     if not isinstance(edit, dict):
-        raise ValueError("Р­С‚Рё РЅР°СЃС‚СЂРѕР№РєРё СЂРµРґР°РєС‚РѕСЂР° РЅРµРґРѕРїСѓСЃС‚РёРјС‹.")
+        raise ValueError("Эти настройки редактора недопустимы.")
     if "volume" in edit:
         v = edit["volume"]
         if isinstance(v, bool):
@@ -371,7 +371,7 @@ def set_overlay(job, rect, file=None, name="") -> dict:
     ov.update(file=file or old.get("file") or "", name=(name or old.get("name") or "")[:120],
               version=int(old.get("version", 0)) + 1)
     if not ov["file"]:
-        raise ValueError("РЎРЅР°С‡Р°Р»Р° РґРѕР±Р°РІСЊС‚Рµ РєР°СЂС‚РёРЅРєСѓ.")
+        raise ValueError("Сначала добавьте картинку.")
     job["overlay"] = ov
     requeue_clips(job)
     return ov
@@ -552,9 +552,9 @@ def _load_file(f: Path, uid: str):
         job["source"]["path"] = _remap(job["source"]["path"], f.parent)
     if job.get("status") in ("queued", "running") and job.get("kind") != "live":
         # Picked up again as soon as the server is back (jobs.start), from the last finished part of the transcript.
-        job.update(status="queued", stage="РџСЂРѕРґРѕР»Р¶Р°РµРј СЃ РјРµСЃС‚Р° РѕСЃС‚Р°РЅРѕРІРєРё", error=None, resume=True)
+        job.update(status="queued", stage="Продолжаем с места остановки", error=None, resume=True)
     if job.get("status") == "live":
-        job.update(status="done", stage="Р—Р°РїРёСЃСЊ РїСЂРёРѕСЃС‚Р°РЅРѕРІР»РµРЅР° РёР·-Р·Р° РѕР±РЅРѕРІР»РµРЅРёСЏ СЃРµСЂРІРµСЂР°", was_live=True)
+        job.update(status="done", stage="Запись приостановлена из-за обновления сервера", was_live=True)
     buffered = job.get("kind") == "live" and any((f.parent / "buffer").glob("*.ts"))
     for c in job.get("clips", []):
         c.setdefault("captions", job["options"]["captions"])
@@ -638,7 +638,7 @@ def create(source: dict, options: dict, enqueue=True, creator=None, kind="video"
         opts["min_len"] = max(5, opts["max_len"] - 5)
     edit_opts = clean_edit(edit) if edit else {}
     job = {"id": jid, "user": ctx.uid(), "kind": kind, "creator": creator, "dir": str(d), "created": time.time(), "source": source,
-           "options": opts, "status": "queued", "stage": "РћР¶РёРґР°РЅРёРµ", "progress": 0.0,
+           "options": opts, "status": "queued", "stage": "Ожидание", "progress": 0.0,
            "title": source.get("name", ""), "uploader": "", "duration": 0, "clips": [], "error": None, "ai": {}}
     if edit_opts:
         job["edit"] = edit_opts
@@ -776,7 +776,7 @@ def cancel(jid):
         for c in job["clips"]:
             if c.get("status") in ("queued", "rendering"):
                 c.update(status="error", error="Stopped by you.")
-        _set(job, status="cancelled", stage="РћСЃС‚Р°РЅРѕРІР»РµРЅРѕ РІР°РјРё", error=None)
+        _set(job, status="cancelled", stage="Остановлено вами", error=None)
     if not active:
         _drop_executors(jid)
     return True
@@ -1254,7 +1254,7 @@ def _apply_source_edit(job, src: Path) -> Path:
     job["edit_volume"], job["edit_muted"] = volume, muted
     if edit_changes_source(edit, duration):
         out = Path(job["dir"]) / "source-edit.mp4"
-        _set(job, stage="РџСЂРёРјРµРЅСЏРµРј РІР°С€Рё РїСЂР°РІРєРё", progress=max(0.02, float(job.get("progress") or 0)))
+        _set(job, stage="Применяем ваши правки", progress=max(0.02, float(job.get("progress") or 0)))
         render.render_edit(src, out, start, end, volume=100, muted=False, speed=speed, rotate=rotate,
                            flip=flip, audio=bool(info.get("audio")))
         job["source_original"] = str(src)        # kept, so the original can be edited again later
@@ -1308,9 +1308,9 @@ def _run_job(job):
     usage.set_context(job["creator"], job["title"] or src.get("name"))
     resuming = bool(job.pop("resume", False)) and (d / "words.json").is_file()
     if resuming:   # after a restart: keep the transcript parts, clips and AI answers already made, and carry on
-        _set(job, status="running", stage="РџСЂРѕРґРѕР»Р¶Р°РµРј СЃ РјРµСЃС‚Р° РѕСЃС‚Р°РЅРѕРІРєРё", error=None)
+        _set(job, status="running", stage="Продолжаем с места остановки", error=None)
     else:
-        _set(job, status="running", stage="РР·РІР»РµРєР°РµРј Р·РІСѓРє", progress=0.03, error=None, clips=[], ai={}, done_blocks=0)
+        _set(job, status="running", stage="Извлекаем звук", progress=0.03, error=None, clips=[], ai={}, done_blocks=0)
     fetch = ThreadPoolExecutor(1)
     _track_executor(job["id"], fetch)
     video = None
@@ -1449,9 +1449,9 @@ def _run_job(job):
                         motion[k] = max(motion[k], v)
     if not audio_broken and not transcribe.model_ready() and not transcribe.REMOTE:
         from . import fetch_model
-        _set(job, stage="Р—Р°РіСЂСѓР¶Р°РµРј РјРѕРґРµР»СЊ СЂРµС‡Рё (РѕРґРёРЅ СЂР°Р·, РѕРєРѕР»Рѕ 480 РњР‘)")
+        _set(job, stage="Загружаем модель речи (один раз, около 480 МБ)")
         fetch_model.ensure()
-        _set(job, stage="РџРёС€РµРј С‚СЂР°РЅСЃРєСЂРёРїС‚")
+        _set(job, stage="Пишем транскрипт")
 
     vlock, vstate = threading.Lock(), {}
 
@@ -1571,10 +1571,10 @@ def _run_job(job):
         shift = a / 16000
         where = f" (minute {round((a - lo) / 16000 / 60)} of {round(span / 60)})" if len(blocks) > 1 else ""
         if yt:
-            _set(job, stage="Р§РёС‚Р°РµРј С‚СЂР°РЅСЃРєСЂРёРїС‚" + where)
+            _set(job, stage="Читаем транскрипт" + where)
             bw = [dict(w, s=round(w["s"] - shift, 2), e=round(w["e"] - shift, 2)) for w in yt[0] if a / 16000 <= w["s"] < b / 16000]
         else:
-            _set(job, stage="РџРёС€РµРј С‚СЂР°РЅСЃРєСЂРёРїС‚" + where)
+            _set(job, stage="Пишем транскрипт" + where)
             now_on[0] = bi
             hear(bi)
             hear(bi + 1)
@@ -1587,7 +1587,7 @@ def _run_job(job):
             job["done_blocks"] = bi + 1
             save(job)
             continue
-        _set(job, stage="РС‰РµРј Р»СѓС‡С€РёРµ РјРѕРјРµРЅС‚С‹" + where, word_count=len(words))
+        _set(job, stage="Ищем лучшие моменты" + where, word_count=len(words))
         left = int(o["max_clips"]) - len(job["clips"])
         if left <= 0 or len(bw) < 8:
             job["done_blocks"] = bi + 1
@@ -1647,7 +1647,7 @@ def _run_job(job):
         job["done_blocks"] = bi + 1       # a restart from here on carries on with the next part
         save(job)
     if uncut and not job["clips"]:
-        _set(job, stage="РЎРѕР·РґР°С‘Рј РїРѕР»РЅРѕРµ РІРёРґРµРѕ" if whole else "Cutting the video into parts", progress=0.92)
+        _set(job, stage="Создаём полное видео" if whole else "Режем видео на части", progress=0.92)
         ranges = [(round(lo / 16000, 2), round(hi / 16000, 2))] if whole else _split_ranges(lo / 16000, hi / 16000, parts)
         for i, (start, end) in enumerate(ranges):
             stop.check()
@@ -1671,7 +1671,7 @@ def _run_job(job):
             futures.append((renders.submit(ctx.bind(make), c, list(words)), c))
         save(job)
     if futures:
-        _set(job, stage="Р—Р°РІРµСЂС€Р°РµРј РєР»РёРїС‹", progress=max(job["progress"], 0.92))
+        _set(job, stage="Завершаем клипы", progress=max(job["progress"], 0.92))
     _wait_for_clips(job, futures, began, renders._max_workers)
     stop.check()
     if exact:           # keep our own words for the clips in the saved transcript, so editing a clip later uses them
@@ -1698,7 +1698,7 @@ def _run_job(job):
                      "note": "The AI was unavailable, so clips were picked by loudness only." if clips and not model else ""}
         if audio_partial and not job["ai"]["note"]:
             job["ai"]["note"] = "The sound is damaged in a few seconds; those seconds are silent in the clips."
-    stage = "Р“РѕС‚РѕРІРѕ" if clips else "Р“РѕС‚РѕРІРѕ, РЅРѕ РґРѕСЃС‚РѕР№РЅС‹С… РјРѕРјРµРЅС‚РѕРІ РЅРµ РЅР°Р№РґРµРЅРѕ"
+    stage = "Готово" if clips else "Готово, но достойных моментов не найдено"
     stop.check()
     _set(job, status="done", stage=stage, progress=1.0, took=round(time.time() - t0))
     try:
@@ -1747,7 +1747,7 @@ def _worker(quick_only=False):
                 for c in job["clips"]:
                     if c.get("status") in ("queued", "rendering"):
                         c.update(status="error", error="Stopped by you.")
-                _set(job, status="cancelled", stage="РћСЃС‚Р°РЅРѕРІР»РµРЅРѕ РІР°РјРё", error=None)
+                _set(job, status="cancelled", stage="Остановлено вами", error=None)
                 creators.log(job["creator"], f"Video stopped by you: {job.get('title')}")
             else:
                 try:
@@ -1765,7 +1765,7 @@ def _worker(quick_only=False):
                 for c in job["clips"]:
                     if c.get("status") in ("queued", "rendering"):
                         c.update(status="error", error="The video stopped before this clip was made.")
-                _set(job, status="error", error=safe.friendly(e), stage="РћСЃС‚Р°РЅРѕРІР»РµРЅРѕ")
+                _set(job, status="error", error=safe.friendly(e), stage="Остановлено")
                 creators.log(job["creator"], f"Video failed: {safe.friendly(e)[:200]}")
         finally:
             stop.reset_token(made)
