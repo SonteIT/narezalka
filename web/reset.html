@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Сбросить your narezalka password</title>
-<meta name="description" content="Сбросить the password for your narezalka account.">
+<title>Сброс пароля — narezalka</title>
+<meta name="description" content="Сбросьте пароль от аккаунта narezalka.">
 <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/ui.css">
 <style>
 :root{--brand:#2F81F7;--brand-hi:#3B8DF8;--ink:#EAF2FF;--soft:#0F2340;--line-b:#1D3A61;--deep:#5AC8FA;
   --frame:#05070B;--frame-2:#0E141C;--frame-text:#E6EDF3;--frame-dim:#8B9BAD;
@@ -99,7 +100,7 @@ input::placeholder{color:var(--faint)}
   </form>
   <p class="swap"><a href="/login">Вернуться ко входу</a></p>
 </div></main>
-<style>.okbox{background:#E9F6EE;color:#1F7A4D;padding:14px 16px;border-radius:var(--r);font-size:15px;line-height:1.5}</style>
+<style>.okbox{background:var(--good-soft);color:var(--good);border:1px solid rgba(52,211,153,.25);padding:14px 16px;border-radius:var(--r);font-size:15px;line-height:1.5}</style>
 <script>
 document.getElementById("year").textContent = new Date().getFullYear();
 const q = new URLSearchParams(location.search), token = q.get("t");

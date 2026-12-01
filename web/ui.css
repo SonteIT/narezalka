@@ -1,0 +1,74 @@
+/* PeakCut / narezalka — shared design system: black + blue neon.
+   Loaded first by every page; page-level styles (inline <style>) still win where they exist.
+   One source of truth for colour tokens, focus, scrollbars and small shared primitives. */
+:root{
+  --brand:#2F81F7;--brand-hi:#3B8DF8;--brand-press:#2563EB;--brand-ink:#EAF2FF;
+  --brand-soft:#0F2340;--brand-line:#1D3A61;--brand-deep:#5AC8FA;
+  --frame:#05070B;--frame-2:#0E141C;--frame-line:rgba(90,200,250,.14);--frame-text:#E6EDF3;--frame-dim:#8B9BAD;
+  --bg:#0B0E13;--muted:#111827;--line:#1B2430;--line-2:#26313F;
+  --text:#E6EDF3;--dim:#9AA7B4;--faint:#6B7785;
+  --good:#34D399;--good-soft:#0F2A22;--bad:#F87171;--bad-soft:#2A1216;--live:#EF4444;
+  --surface:#0F1520;--surface-2:#141C28;--surface-3:#1A2434;
+  --glow:0 0 0 1px rgba(47,129,247,.28),0 0 26px rgba(47,129,247,.18);
+  --glow-soft:0 0 0 1px rgba(90,200,250,.18),0 0 18px rgba(47,129,247,.12);
+  --r-lg:16px;--r:12px;--r-sm:8px;
+  color-scheme:dark;
+  --font-sans:"Geist","Segoe UI",system-ui,-apple-system,sans-serif;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth}
+body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+
+::selection{background:rgba(47,129,247,.35);color:#fff}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:4px}
+
+*{scrollbar-width:thin;scrollbar-color:#22303F transparent}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#22303F;border-radius:999px;border:3px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:#2E4056;background-clip:padding-box}
+
+/* ---- small shared primitives (pages may use or override) ---- */
+.pc-glow{box-shadow:var(--glow)}
+.pc-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--glow-soft)}
+.pc-gradient-text{
+  background:linear-gradient(92deg,#EAF2FF 0%,#5AC8FA 45%,#2F81F7 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.pc-badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;
+  font-size:12px;font-weight:600;letter-spacing:.01em;background:var(--brand-soft);color:var(--brand-deep);
+  border:1px solid var(--brand-line);white-space:nowrap}
+.pc-badge.good{background:var(--good-soft);color:var(--good);border-color:transparent}
+.pc-badge.bad{background:var(--bad-soft);color:var(--bad);border-color:transparent}
+.pc-badge.live{background:rgba(239,68,68,.14);color:var(--live);border-color:transparent}
+.pc-badge.live::before{content:"";width:7px;height:7px;border-radius:999px;background:var(--live);box-shadow:0 0 10px var(--live)}
+.pc-divider{height:1px;background:var(--line);border:0;margin:0}
+.pc-muted{color:var(--dim)}
+.pc-faint{color:var(--faint)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* ---- shared form primitives (fallbacks; page styles override) ---- */
+.pc-input{height:46px;padding:0 14px;border-radius:var(--r-sm);border:1px solid var(--line-2);
+  background:var(--surface-2);color:var(--text);font:inherit;outline:none;
+  transition:border-color .15s ease,box-shadow .15s ease,background-color .15s ease}
+.pc-input:hover{border-color:#34506F}
+.pc-input:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(47,129,247,.16)}
+.pc-input::placeholder{color:var(--faint)}
+
+.pc-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 20px;
+  border-radius:var(--r);border:1px solid var(--line-2);background:var(--surface);color:var(--text);
+  font:inherit;font-weight:600;font-size:15px;cursor:pointer;text-decoration:none;white-space:nowrap;
+  transition:background-color .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease}
+.pc-btn:hover{background:var(--surface-2);border-color:#34506F}
+.pc-btn:active{background:var(--surface-3)}
+.pc-btn.primary{background:linear-gradient(180deg,#3B8DF8,#2F81F7);border-color:#2F81F7;color:#fff;box-shadow:0 0 20px rgba(47,129,247,.32)}
+.pc-btn.primary:hover{background:linear-gradient(180deg,#4C9AFF,#3B8DF8)}
+.pc-btn.primary:active{background:var(--brand-press);border-color:var(--brand-press)}
+.pc-btn:disabled{opacity:.5;cursor:default}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;
+    transition-duration:.001ms!important;scroll-behavior:auto!important}
+}

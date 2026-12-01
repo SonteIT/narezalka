@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/ui.css">
 <style>
 :root{
   --brand:#2F81F7;--brand-press:#2563EB;--brand-ink:#EAF2FF;--brand-soft:#0F2340;--brand-line:#1D3A61;--brand-deep:#5AC8FA;
@@ -201,12 +202,12 @@ const num = v => (Number(v) || 0).toLocaleString();
 const kfmt = v => v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? (v / 1e3).toFixed(1) + "k" : String(v);
 const when = t => t ? new Date(t * 1000).toLocaleString([], {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"}) : "Never";
 const day = t => t ? new Date(t * 1000).toLocaleDateString([], {day:"numeric", month:"short", year:"numeric"}) : "Never";
-const ago = t => { if (!t) return "Never"; const s = Date.now() / 1000 - t; return s < 300 ? "Now" : s < 3600 ? Math.floor(s / 60) + " мин назад" : s < 86400 ? Math.floor(s / 3600) + " ч назад" : s < 30 * 86400 ? Math.floor(s / 86400) + " d ago" : day(t); };
-const ACTION = {disable:"Отключён an account", enable:"Enabled an account", delete:"Deleted an account", "role:admin":"Made an admin", "role:user":"Removed admin"};
+const ago = t => { if (!t) return "Никогда"; const s = Date.now() / 1000 - t; return s < 300 ? "Сейчас" : s < 3600 ? Math.floor(s / 60) + " мин назад" : s < 86400 ? Math.floor(s / 3600) + " ч назад" : s < 30 * 86400 ? Math.floor(s / 86400) + " дн. назад" : day(t); };
+const ACTION = {disable:"Отключил(а) аккаунт", enable:"Включил(а) аккаунт", delete:"Удалил(а) аккаунт", "role:admin":"Назначил(а) администратором", "role:user":"Снял(а) права администратора"};
 
 async function api(path, opt) {
   const r = await fetch(path, opt);
-  if (r.status === 404 || r.status === 401) { location.replace("/app"); throw new Error("Not available"); }   // no longer an admin, or signed out
+  if (r.status === 404 || r.status === 401) { location.replace("/app"); throw new Error("Недоступно"); }   // no longer an admin, or signed out
   if (!r.ok) { let d = r.statusText; try { d = (await r.json()).detail || d; } catch {} throw new Error(typeof d === "string" ? d : "Что-то пошло не так"); }
   return r.json();
 }
@@ -217,10 +218,10 @@ function toast(msg, kind = "") {
 }
 
 const S = {tab:"overview", data:null, me:null, q:"", filter:"all", sort:"created_at", fb:null, fbStatus:"new"};
-const TABS = {overview:["Обзор", "home", "Регистрации, videos and AI use across this narezalka server."],
-              users:["Users", "users", "Every account. Open one to see how much it uses the AI."],
-              feedback:["Feedback", "chat", "Bug reports, feature ideas and other messages from users."],
-              activity:["Activity", "clock", "Everything admins have done, newest first."]};
+const TABS = {overview:["Обзор", "home", "Регистрации, видео и расход ИИ на этом сервере narezalka."],
+              users:["Пользователи", "users", "Все аккаунты. Откройте любой, чтобы увидеть расход ИИ."],
+              feedback:["Обратная связь", "chat", "Сообщения об ошибках, идеи и другие сообщения от пользователей."],
+              activity:["Активность", "clock", "Все действия администраторов, сначала новые."]};
 const pathFor = t => "/admin" + (t === "overview" ? "" : "/" + t);
 const fromPath = () => { const k = location.pathname.replace(/\/$/, "").split("/")[2]; return TABS[k] ? k : "overview"; };
 
@@ -252,27 +253,27 @@ function drawOverview(a) {
   const t = a.totals, sv = a.server, ok = (v, l) => `<span class="pill ${v ? "ok" : "bad"}">${esc(l)}</span>`;
   const ai = sv.ai_key ? `AI: ${[sv.ai_provider, sv.ai_model].filter(Boolean).join(", ") || "ready"}` : "No AI key";
   return `<div class="tiles">
-      ${tile("users", num(t.users), "Accounts in total", `${num(t.verified)} confirmed their email, ${num(t.disabled)} disabled`)}
-      ${tile("plus", num(t.signups_7d), "Signed up, last 7 days", `${num(t.signups_today)} today, ${num(t.signups_30d)} in 30 days`)}
-      ${tile("clock", num(t.active_7d), "Active, last 7 days", `${num(t.admins)} admin${t.admins === 1 ? "" : "s"}`)}
-      ${tile("video", num(t.videos), "Видео processed", `${num(t.clips)} clips made`)}
+      ${tile("users", num(t.users), "Всего аккаунтов", `${num(t.verified)} подтвердили почту, ${num(t.disabled)} отключены`)}
+      ${tile("plus", num(t.signups_7d), "Регистраций за 7 дней", `сегодня: ${num(t.signups_today)}, за 30 дней: ${num(t.signups_30d)}`)}
+      ${tile("clock", num(t.active_7d), "Активных за 7 дней", `администраторов: ${num(t.admins)}`)}
+      ${tile("video", num(t.videos), "Видео обработано", `клипов сделано: ${num(t.clips)}`)}
     </div><div class="tiles">
-      ${tile("bolt", num(t.ai_calls), "Запросов к ИИ всего", `${num(t.ai_calls_today)} today`)}
-      ${tile("chart", kfmt(t.tokens), "AI tokens used", "Counted on your own AI key")}
-      ${tile("video", num(t.recording), "Запись right now", "Прямые эфиры being clipped")}
-      ${tile("clock", num(t.working), "Видео in progress", `${num(sv.running)} running, ${num(sv.waiting)} waiting`)}
+      ${tile("bolt", num(t.ai_calls), "Запросов к ИИ всего", `сегодня: ${num(t.ai_calls_today)}`)}
+      ${tile("chart", kfmt(t.tokens), "Токенов ИИ использовано", "Считается по вашему ключу ИИ")}
+      ${tile("video", num(t.recording), "Записывается сейчас", "Прямые эфиры нарезаются")}
+      ${tile("clock", num(t.working), "Видео в процессе", `выполняется: ${num(sv.running)}, в очереди: ${num(sv.waiting)}`)}
     </div>
     <div class="split">
-      <div class="card"><div class="card-head"><div><h2>Регистрации</h2><p class="sub">Новые аккаунты по дням, последние 30 дней</p></div></div>${bars(a.daily, "signups", v => String(Math.round(v)), "New accounts per day")}</div>
-      <div class="card"><div class="card-head"><div><h2>Расход ИИ</h2><p class="sub">Использовано токенов по дням, последние 30 дней</p></div></div>${bars(a.daily, "tokens", v => kfmt(Math.round(v)), "AI tokens used per day")}</div>
+      <div class="card"><div class="card-head"><div><h2>Регистрации</h2><p class="sub">Новые аккаунты по дням, последние 30 дней</p></div></div>${bars(a.daily, "signups", v => String(Math.round(v)), "Новых аккаунтов в день")}</div>
+      <div class="card"><div class="card-head"><div><h2>Расход ИИ</h2><p class="sub">Использовано токенов по дням, последние 30 дней</p></div></div>${bars(a.daily, "tokens", v => kfmt(Math.round(v)), "Токенов ИИ в день")}</div>
     </div>
     <div class="split">
-      <div class="card"><div class="card-head"><div><h2>AI calls</h2><p class="sub">По дням, последние 30 дней</p></div></div>${bars(a.daily, "calls", v => String(Math.round(v)), "AI calls per day")}</div>
-      <div class="card"><div class="card-head"><div><h2>Что the AI is used for</h2><p class="sub">Все пользователи, за всё время</p></div></div>${hbars(a.by_purpose, r => `${num(r[1])} call${r[1] === 1 ? "" : "s"} · ${kfmt(r[2])} tokens`)}</div>
+      <div class="card"><div class="card-head"><div><h2>Запросы к ИИ</h2><p class="sub">По дням, последние 30 дней</p></div></div>${bars(a.daily, "calls", v => String(Math.round(v)), "Запросов к ИИ в день")}</div>
+      <div class="card"><div class="card-head"><div><h2>Для чего используется ИИ</h2><p class="sub">Все пользователи, за всё время</p></div></div>${hbars(a.by_purpose, r => `запросов: ${num(r[1])} · токенов: ${kfmt(r[2])}`)}</div>
     </div>
-    <div class="card"><div class="card-head"><div><h2>Прямо сейчас</h2><p class="sub">${num(t.recording)} recording, ${num(t.working)} video${t.working === 1 ? "" : "s"} in progress</p></div>
-      <div class="row">${ok(sv.ai_key, ai)}${ok(sv.speech_model, "Transcription")}${ok(sv.google, "Google sign-in")}${ok(sv.mail, "Почта")}<span class="pill">${esc(sv.database)}</span><span class="pill">${esc(sv.free_gb)} GB free</span>${sv.load ? `<span class="pill ${sv.load.busy ? "warn" : "ok"}">${sv.load.busy ? "Near full: new videos are queueing" : "Has room"}</span><span class="pill">Processor ${esc(sv.load.cpu)}%</span><span class="pill">${esc(sv.load.ram_free_gb)} GB memory free</span><span class="pill">${esc(sv.running)} running, ${esc(sv.waiting)} waiting</span>` : ""}</div>
-      ${sv.ai_key ? "" : `<p class="note" style="margin-top:14px">No AI key is set, so clips are picked by loudness only. Добавить your own key to the .env file on the server (see .env.example) and restart.</p>`}</div>`;
+    <div class="card"><div class="card-head"><div><h2>Прямо сейчас</h2><p class="sub">записей: ${num(t.recording)}, видео в процессе: ${num(t.working)}</p></div>
+      <div class="row">${ok(sv.ai_key, ai)}${ok(sv.speech_model, "Транскрипция")}${ok(sv.google, "Вход через Google")}${ok(sv.mail, "Почта")}<span class="pill">${esc(sv.database)}</span><span class="pill">${esc(sv.free_gb)} ГБ свободно</span>${sv.load ? `<span class="pill ${sv.load.busy ? "warn" : "ok"}">${sv.load.busy ? "Почти заполнено: новые видео встают в очередь" : "Есть место"}</span><span class="pill">Процессор ${esc(sv.load.cpu)}%</span><span class="pill">${esc(sv.load.ram_free_gb)} ГБ памяти свободно</span><span class="pill">выполняется: ${esc(sv.running)}, в очереди: ${esc(sv.waiting)}</span>` : ""}</div>
+      ${sv.ai_key ? "" : `<p class="note" style="margin-top:14px">Ключ ИИ не задан, поэтому клипы выбираются только по громкости. Добавьте свой ключ в файл .env на сервере (см. .env.example) и перезапустите.</p>`}</div>`;
 }
 
 function userRows(a) {
@@ -287,14 +288,14 @@ function drawUsers(a) {
   const seg = (k, l) => `<button class="${S.filter === k ? "on" : ""}" data-act="filter" data-k="${k}">${l}</button>`;
   const th = (k, l) => `<th class="num"><button data-act="sort" data-k="${k}" style="all:unset;cursor:pointer;color:${S.sort === k ? "var(--brand-deep)" : "inherit"}">${l}</button></th>`;
   const rows = userRows(a);
-  return `<div class="toolbar"><input type="search" id="q" placeholder="Поиск by name or email" value="${esc(S.q)}" aria-label="Поиск accounts">
-      <div class="seg">${seg("all", "All")}${seg("unconfirmed", "Почта not confirmed")}${seg("disabled", "Отключён")}${seg("admins", "Admins")}</div>
-      <span class="sub">${num(rows.length)} of ${num(a.users.length)}</span></div>
+  return `<div class="toolbar"><input type="search" id="q" placeholder="Поиск по имени или почте" value="${esc(S.q)}" aria-label="Поиск аккаунтов">
+      <div class="seg">${seg("all", "Все")}${seg("unconfirmed", "Почта не подтверждена")}${seg("disabled", "Отключён")}${seg("admins", "Администраторы")}</div>
+      <span class="sub">${num(rows.length)} из ${num(a.users.length)}</span></div>
     <div class="card"><div class="scroll"><table><tr><th>Аккаунт</th><th><button data-act="sort" data-k="created_at" style="all:unset;cursor:pointer;color:${S.sort === "created_at" ? "var(--brand-deep)" : "inherit"}">Регистрация</button></th>
       <th><button data-act="sort" data-k="last_seen" style="all:unset;cursor:pointer;color:${S.sort === "last_seen" ? "var(--brand-deep)" : "inherit"}">Был(а) активен(на)</button></th>
-      ${th("ai_calls", "AI calls")}${th("tokens", "AI tokens")}${th("videos", "Видео")}${th("clips", "Клипы")}</tr>
+      ${th("ai_calls", "Запросы ИИ")}${th("tokens", "Токены ИИ")}${th("videos", "Видео")}${th("clips", "Клипы")}</tr>
       ${rows.map(u => `<tr class="u" data-act="user" data-id="${esc(u.id)}"><td><b>${esc(u.name || u.email.split("@")[0])}</b>
-          ${u.role === "admin" ? ` <span class="pill brand">Админ</span>` : ""}${u.disabled ? ` <span class="pill bad">Отключён</span>` : ""}${u.verified ? "" : ` <span class="pill warn">Почта not confirmed</span>`}
+          ${u.role === "admin" ? ` <span class="pill brand">Админ</span>` : ""}${u.disabled ? ` <span class="pill bad">Отключён</span>` : ""}${u.verified ? "" : ` <span class="pill warn">Почта не подтверждена</span>`}
           <div class="em">${esc(u.email)}</div></td>
         <td class="sub">${esc(day(u.created_at))}</td><td class="sub">${esc(ago(u.last_seen))}</td>
         <td class="num">${num(u.ai_calls)}</td><td class="num">${esc(kfmt(u.tokens || 0))}</td>
@@ -322,8 +323,8 @@ function drawFeedback() {
       <p class="fbmsg">${esc(x.message)}</p>${x.context ? `<p class="fbctx">${esc(x.context)}</p>` : ""}
       <div class="row">${x.status !== "seen" ? `<button class="btn sm" data-act="fbset" data-id="${x.id}" data-s="seen">Отметить прочитанным</button>` : ""}
         ${x.status !== "done" ? `<button class="btn sm" data-act="fbset" data-id="${x.id}" data-s="done">${ic("check")}Готово</button>` : `<button class="btn sm" data-act="fbset" data-id="${x.id}" data-s="new">Открыть снова</button>`}
-        ${x.email ? `<a class="btn sm" href="mailto:${esc(x.email)}?subject=${encodeURIComponent("About your narezalka feedback")}">Ответить по почте</a>` : ""}</div></div>`).join("")
-      : `<div class="card"><div class="empty"><b>Здесь пусто</b>${S.fbStatus === "new" ? "No new messages. Everything has been looked at." : "Messages appear here as users send them."}</div></div>`}`;
+        ${x.email ? `<a class="btn sm" href="mailto:${esc(x.email)}?subject=${encodeURIComponent("Насчёт вашего отзыва в narezalka")}">Ответить по почте</a>` : ""}</div></div>`).join("")
+      : `<div class="card"><div class="empty"><b>Здесь пусто</b>${S.fbStatus === "new" ? "Новых сообщений нет. Всё просмотрено." : "Сообщения появятся здесь, когда пользователи их пришлют."}</div></div>`}`;
 }
 async function loadFeedback() {
   try { S.fb = await api("/api/admin/feedback" + (S.fbStatus ? "?status=" + S.fbStatus : "")); } catch (e) { toast(e.message, "bad"); }
@@ -346,7 +347,7 @@ function draw() {
 }
 async function load() {
   try { S.data = await api("/api/admin/overview"); draw(); }
-  catch (e) { if (e.message !== "Not available") $("#view").innerHTML = `<div class="empty"><b>Не удалось загрузить</b>${esc(e.message)}</div>`; }
+  catch (e) { if (e.message !== "Недоступно") $("#view").innerHTML = `<div class="empty"><b>Не удалось загрузить</b>${esc(e.message)}</div>`; }
 }
 function go(tab, push = true) {
   S.tab = tab; if (push && location.pathname !== pathFor(tab)) history.pushState(null, "", pathFor(tab));
@@ -402,11 +403,11 @@ document.addEventListener("click", async e => {
     if (a === "disable") {
       const off = d.off === "1", u = S.data.users.find(x => x.id === d.id); if (!u) return;
       $("#dlg").close();
-      if (!await confirmDialog(off ? "Disable this account?" : "Enable this account?",
-        off ? `${u.email} is signed out everywhere and cannot sign in until you enable the account again. Their data is kept.` : `${u.email} will be able to sign in again.`,
-        off ? "Disable account" : "Enable account", off)) return;
+      if (!await confirmDialog(off ? "Отключить этот аккаунт?" : "Включить этот аккаунт?",
+        off ? `${u.email}: выход со всех устройств, вход закрыт, пока вы не включите аккаунт снова. Данные сохраняются.` : `${u.email} снова сможет войти.`,
+        off ? "Отключить аккаунт" : "Включить аккаунт", off)) return;
       await send(`/api/admin/users/${encodeURIComponent(d.id)}/disabled`, {disabled:off});
-      toast(off ? "Аккаунт disabled" : "Аккаунт enabled", "ok"); return load();
+      toast(off ? "Аккаунт отключён" : "Аккаунт включён", "ok"); return load();
     }
     if (a === "deluser") {
       const u = S.data.users.find(x => x.id === d.id); if (!u) return;

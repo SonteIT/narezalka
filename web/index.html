@@ -8,16 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@300&family=Archivo+Black&family=Anton&family=Poppins:wght@800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/ui.css">
 <style>
-:root{
-  --brand:#FF8B33;--brand-press:#F27A1F;--brand-ink:#2A1A12;--brand-soft:#FFF2E8;--brand-line:#FFD9BC;--brand-deep:#A9480A;
-  --frame:#1E1612;--frame-2:#2C221D;--frame-line:rgba(255,255,255,.08);--frame-text:#F4EEEA;--frame-dim:#A99A91;
-  --bg:#FFFFFF;--muted:#F7F4F1;--line:#EEE8E4;--line-2:#E1D9D3;
-  --text:#211813;--dim:#6D6159;--faint:#A0948C;
-  --good:#0F8A57;--good-soft:#E6F6EE;--bad:#D3343F;--bad-soft:#FDECEE;--live:#E5323F;
-  --r-lg:16px;--r:12px;--r-sm:8px;
-  color-scheme:light;
-}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -1193,12 +1185,12 @@ const send = (path, body, method = "POST") => api(path, {method, headers:{"Conte
 function toast(msg, kind = "") {
   if (!msg) return;
   const t = document.createElement("div"); t.className = "toast " + kind; t.textContent = msg;
-  if (kind === "bad") { const r = document.createElement("button"); r.className = "rep"; r.textContent = "Report"; r.onclick = () => { t.remove(); openFeedback("bug", msg); }; t.append(r); }
+  if (kind === "bad") { const r = document.createElement("button"); r.className = "rep"; r.textContent = "Пожаловаться"; r.onclick = () => { t.remove(); openFeedback("bug", msg); }; t.append(r); }
   $("#toasts").append(t); setTimeout(() => t.remove(), kind === "bad" ? 7000 : 3200);
 }
 const cache = new WeakMap();
 function put(el, html) { if (el && cache.get(el) !== html) { cache.set(el, html); el.innerHTML = html; } }
-function ask(title, text, okLabel = "Confirm", danger = false) {
+function ask(title, text, okLabel = "Подтвердить", danger = false) {
   return new Promise(res => {
     const d = $("#formdlg");
     d.innerHTML = `<form method="dialog" class="dlg"><h2>${esc(title)}</h2><p class="help">${esc(text)}</p>
@@ -1215,13 +1207,13 @@ function startTour() {
   // sel: what the step points at.  side: it lives in the sidebar (opened for the step on phones).  dock: where the card sits on phones.
   const steps = [
     {t: "Добро пожаловать в narezalka", x: "Загружаете длинные видео и стримы — получаете вертикальные клипы с субтитрами. Вот короткая экскурсия.",
-     chips: [["link", "Вставить ссылку"], ["scissors", "Получить клипы", 1], ["radio", "Прямые эфиры"], ["send", "Публикация them"]]},
+     chips: [["link", "Вставить ссылку"], ["scissors", "Получить клипы", 1], ["radio", "Прямые эфиры"], ["send", "Публикация"]]},
     {t: "Начните с любого видео", x: "Вставьте ссылку на YouTube, Twitch или Kick либо загрузите файл. narezalka найдёт лучшие моменты и сделает из каждого короткий клип с субтитрами.",
      sel: "#addform", dock: "bottom", chips: [["link", "YouTube"], ["link", "Twitch"], ["link", "Kick"], ["up", "Загрузить", 1]]},
     {t: "Ваш день с первого взгляда", x: "Главная показывает, что записывается, сколько клипов сделано и опубликовано сегодня и что ждёт публикации.",
      sel: "#ov .tiles", dock: "bottom", chips: [["radio", "Запись"], ["scissors", "Клипов сегодня", 1], ["send", "Опубликовано"], ["clock", "Ожидание"]]},
     {t: "Все видео в одном месте", x: "«Все видео» показывает всё, что вы обработали. Откройте видео, чтобы увидеть клипы, обрезать их, изменить субтитры или скачать.",
-     sel: '#nav [data-v="library"]', side: 1, dock: "bottom", chips: [["film", "Все видео", 1], ["play", "Preview"], ["sliders", "Изменить"], ["down", "Скачать"]]},
+     sel: '#nav [data-v="library"]', side: 1, dock: "bottom", chips: [["film", "Все видео", 1], ["play", "Просмотр"], ["sliders", "Изменить"], ["down", "Скачать"]]},
     {t: "Добавьте авторов, которых клипаете", x: "Дайте каждому автору рабочее место с его каналами. narezalka может записывать эфиры и клипать хайлайты по ходу.",
      sel: '#nav [data-act="newcreator"]', side: 1, dock: "bottom", chips: [["plusc", "Новый автор", 1], ["radio", "Записывать эфиры"], ["bolt", "Клипать хайлайты"]]},
     {t: "ИИ выбирает моменты", x: "Здесь видно, какой ИИ использует сервер и сколько он работал сегодня. Откройте, чтобы узнать, для чего использовался ИИ.",
@@ -1446,7 +1438,7 @@ function openAcct() {
   const on = S.status.accounts !== false;
   p.innerHTML = `${on ? `<div class="who2"><b>${esc(u.name)}</b><span>${esc(u.email)}</span></div>` : ""}
     <button data-act="go" data-v="settings">${ic("cog")}Настройки</button><button data-act="go" data-v="usage">${ic("chart")}Расход ИИ</button><button data-act="tour">${ic("play")}Пройти экскурсию</button>${S.status.links?.follow ? `<button data-act="feedback">${ic("chat")}Отправить отзыв</button>` : ""}
-    ${on ? `<button class="danger" data-act="logout">${ic("signout")}Sign out</button>` : ""}`;
+    ${on ? `<button class="danger" data-act="logout">${ic("signout")}Выйти</button>` : ""}`;
   openPop(p, $("[data-act=acctmenu]"));
 }
 document.addEventListener("click", e => { if (!e.target.closest(".pop, [data-act=bell], [data-act=acctmenu]")) closePops(); });
@@ -2274,7 +2266,7 @@ async function lookUp(u) {
 }
 function takeLink(A, u, input) {
   if (A.links.some(l => l.url === u && l.state !== "bad")) { A.note = null; if (input) input.value = ""; return drawAtt(); }
-  if (batchUsed(A) >= batchMax()) { A.note = `You can send up to ${batchMax()} videos at a time. Убрать one first.`; return drawAtt(); }
+  if (batchUsed(A) >= batchMax()) { A.note = `Можно отправить не больше ${batchMax()} видео за раз. Сначала уберите одно.`; return drawAtt(); }
   const l = {id: newId(), url: u, state: "wait"};
   A.links.push(l); A.note = null;
   if (input) input.value = "";            // the box is free for the next link straight away
@@ -2459,7 +2451,7 @@ function clipHtml(j, c) {
     : `<span class="making">${c.status === "rendering" ? "Готовим клип…" : "Ждёт очереди…"}</span>`;
   const key = `c:${j.id}:${c.id}`, busyClip = c.status === "queued" || c.status === "rendering";
   return `<article class="clip ${sel().has(key) ? "picked" : ""}">
-    <button class="shot" data-act="openclip" ${a} aria-label="Open clip: ${esc(c.title || c.hook)}">${body}
+    <button class="shot" data-act="openclip" ${a} aria-label="Открыть клип: ${esc(c.title || c.hook)}">${body}
       <span class="badge l ${scoreCls(c.score)}" title="Оценка ИИ">${c.score || "Ручной"}</span><span class="badge r">${fmt(c.out_duration ?? (c.end - c.start))}</span></button>
     <div class="clip-body">
       <div class="hook">${esc(c.hook || "Клип без названия")}</div>
@@ -2590,7 +2582,7 @@ function drawJobs() {
     list = list.filter(j => j.status !== "live"); }
   if (!list.length) {
     root.querySelectorAll("section").forEach(e => e.remove());
-    if (!$(".empty", root)) root.innerHTML = `<div class="empty"><img src="/brand/favicon.svg" alt=""><b>${cid ? "У этого автора пока нет клипов" : "Видео пока нет"}</b>${cid ? "Начните запись их эфира или вставьте ссылку на одно из их видео выше." : "Вставить ссылку above and the studio will find the best moments and turn them into clips."}</div>`;
+    if (!$(".empty", root)) root.innerHTML = `<div class="empty"><img src="/brand/favicon.svg" alt=""><b>${cid ? "У этого автора пока нет клипов" : "Видео пока нет"}</b>${cid ? "Начните запись их эфира или вставьте ссылку на одно из их видео выше." : "Вставьте ссылку выше, и студия найдёт лучшие моменты и превратит их в клипы."}</div>`;
     return;
   }
   $(".empty", root)?.remove();
@@ -2641,9 +2633,9 @@ function drawCreatorForm() {
         <label class="f">Максимум клипов из эфира в час<input data-k="live_per_hour" type="number" min="1" max="60" value="${c.live_per_hour}"></label>
         <label class="f">Делать клип, когда<select data-k="decide_mode">${opts({both:"Оба judges say yes", either:"Оба say yes, or the words judge is very sure (90+)"}, c.decide_mode)}</select></label>
         <label class="f">Судья слов должен дать не меньше<input data-k="min_score" type="number" min="0" max="100" value="${c.min_score}"></label>
-        <label class="f">Гарантировать клип из эфира хотя бы каждые<select data-k="must_clip_min">${opts({0:"Off", 15:"15 minutes", 30:"30 minutes", 60:"1 hour", 120:"2 hours"}, c.must_clip_min)}</select></label>
+        <label class="f">Гарантировать клип из эфира хотя бы каждые<select data-k="must_clip_min">${opts({0:"Выкл.", 15:"15 минут", 30:"30 минут", 60:"1 час", 120:"2 часа"}, c.must_clip_min)}</select></label>
         <label class="f">Минимальный интервал между клипами из эфира (минуты)<input data-k="min_gap_min" type="number" min="0" max="60" value="${c.min_gap_min}"></label>
-        <label class="f span">Всегда клипать последние 30 секунд, когда говорят<input data-k="trigger_words" value="${esc(c.trigger_words)}" placeholder="clip that, clip it"><small class="sub" style="font-weight:400">Разделяйте фразы запятыми. Ищется по транскрипту, без запроса к ИИ.</small></label>
+        <label class="f span">Всегда клипать последние 30 секунд, когда говорят<input data-k="trigger_words" value="${esc(c.trigger_words)}" placeholder="например: нарежь это, клипани"><small class="sub" style="font-weight:400">Разделяйте фразы запятыми. Ищется по транскрипту, без запроса к ИИ.</small></label>
       </div></div>
     <div class="card"><h2>Клипы</h2><p class="help">Как выглядят клипы этого автора.</p>
       <div class="fields"><label class="sw span"><input type="checkbox" data-k="captions" data-caption-toggle ${c.captions === false ? "" : "checked"}>Делать субтитры</label>
@@ -2659,8 +2651,8 @@ function drawCreatorForm() {
         <label class="f span">Описание для каждого клипа<textarea data-k="description_text" rows="3" maxlength="2000" placeholder="Пусто — ИИ напишет своё для каждого клипа">${esc(c.description_text || "")}</textarea><small class="sub" style="font-weight:400">Пишется один раз и становится описанием каждого клипа автора, ровно как написано. Публикуется как есть, без хэштегов ИИ.</small></label>
         <label class="f">Сколько минут эфира хранить<input data-k="buffer_min" type="number" value="${c.buffer_min}"></label></div></div>
     <div class="card"><h2>Публикация</h2><p class="help">${A.length ? "Выберите аккаунты, куда публикуются клипы автора. Один аккаунт может быть у нескольких авторов." : "Аккаунты ещё не подключены. Подключите в Настройках и вернитесь."}</p>
-      ${A.length ? `<div class="row" style="margin-bottom:16px">${A.map(a => `<label class="ck"><input type="checkbox" data-acc value="${esc(a.id)}" ${c.accounts.includes(a.id) ? "checked" : ""}>${esc(a.label)} · ${esc(a.name)}</label>`).join("")}</div>` : `<button class="btn" data-act="go" data-v="settings" style="margin-bottom:16px">${ic("cog")}Open Настройки</button>`}
-      <div class="fields"><label class="sw span"><input type="checkbox" data-k="autopost" ${c.autopost ? "checked" : ""}><span>Публиковать новые клипы автоматически<small>Клипы that score high enough go out without you approving them.</small></span></label>
+      ${A.length ? `<div class="row" style="margin-bottom:16px">${A.map(a => `<label class="ck"><input type="checkbox" data-acc value="${esc(a.id)}" ${c.accounts.includes(a.id) ? "checked" : ""}>${esc(a.label)} · ${esc(a.name)}</label>`).join("")}</div>` : `<button class="btn" data-act="go" data-v="settings" style="margin-bottom:16px">${ic("cog")}Открыть настройки</button>`}
+      <div class="fields"><label class="sw span"><input type="checkbox" data-k="autopost" ${c.autopost ? "checked" : ""}><span>Публиковать новые клипы автоматически<small>Клипы с достаточно высокой оценкой публикуются без вашего подтверждения.</small></span></label>
         <label class="f">Автопубликовать клипы с оценкой не ниже<input data-k="post_min_score" type="number" min="0" max="100" value="${c.post_min_score}"></label>
         <label class="f">Минут между постами в одном аккаунте<input data-k="post_gap_min" type="number" value="${c.post_gap_min}"></label>
         <label class="f">Максимум постов в аккаунте в день<input data-k="daily_cap" type="number" value="${c.daily_cap}"></label>
@@ -2674,7 +2666,7 @@ function drawCreatorForm() {
 const creatorForm = () => { const d = {}; $$("#cform [data-k]").forEach(i => { if (i.type === "radio") { if (i.checked) d[i.dataset.k] = i.value; } else d[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value; }); d.accounts = $$("#cform [data-acc]:checked").map(i => i.value); return d; };
 const dirty = on => $("#savebar")?.classList.toggle("on", on);
 async function saveCreator(quiet) {
-  try { await send(`/api/creators/${creatorId()}`, creatorForm(), "PUT"); dirty(false); if (!quiet) toast("Saved", "ok"); await tick(); return true; }
+  try { await send(`/api/creators/${creatorId()}`, creatorForm(), "PUT"); dirty(false); if (!quiet) toast("Сохранено", "ok"); await tick(); return true; }
   catch (e) { toast(e.message, "bad"); return false; }
 }
 function drawLog() {
@@ -2737,10 +2729,10 @@ function drawOverview() {
       ${o.creators.length ? `<div class="scroll"><table><tr><th>Автор</th><th>Статус</th><th>Автопубликация</th><th class="num">Клипов сегодня</th><th class="num">Опубликовано сегодня</th><th class="num">Ожидание</th><th class="num">Ошибка</th><th class="num">Просмотры</th><th class="num">≈ $</th></tr>
       ${o.creators.map(r => `<tr><td><a class="lnk" href="#" data-act="go" data-v="c:${esc(r.id)}">${esc(r.name)}</a></td><td>${state(r)}</td><td>${r.autopost ? `<span class="pill ok">On</span>` : `<span class="pill">Off</span>`}</td><td class="num">${r.clips_today} <span class="sub">/ ${r.clips_total}</span></td><td class="num">${r.posted_today} <span class="sub">/ ${r.posted_total}</span></td><td class="num">${r.queued}</td><td class="num">${r.failed}</td><td class="num">${r.views.toLocaleString()}</td><td class="num">${r.earnings.toFixed(2)}</td></tr>`).join("")}</table></div>`
       : `<div class="empty"><img src="/brand/favicon.svg" alt=""><b>Авторов пока нет</b>Добавьте, чтобы у каждого стримера было своё место.</div>`}</div>
-    <div class="card"><div class="card-head"><div><h2>Очередь публикаций</h2><p class="sub">${o.paused ? "Paused. Запись and clipping carry on; nothing is posted." : "Клипы из очереди выходят в назначенное время."}</p></div>
-        <button class="btn ${o.paused ? "primary" : ""}" data-act="pause">${ic(o.paused ? "play" : "pause")}${o.paused ? "Resume posting" : "Пауза all posting"}</button></div>
+    <div class="card"><div class="card-head"><div><h2>Очередь публикаций</h2><p class="sub">${o.paused ? "Пауза. Запись и нарезка продолжаются, но публикации не выходят." : "Клипы из очереди выходят в назначенное время."}</p></div>
+        <button class="btn ${o.paused ? "primary" : ""}" data-act="pause">${ic(o.paused ? "play" : "pause")}${o.paused ? "Возобновить публикацию" : "Поставить публикации на паузу"}</button></div>
       ${o.posts.length ? `<div class="scroll"><table class="stack"><tr><th>Когда</th><th>Клип</th><th>Автор</th><th>Аккаунт</th><th class="num">Просмотры</th><th></th></tr>
-      ${o.posts.map(p => `<tr><td data-l="Статус">${pst(p)}</td><td data-l="Клип" class="c-main">${p.url ? `<a class="lnk" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a>` : esc(p.title)}${p.error ? `<div class="err" style="margin:2px 0 0">${esc(p.error)}</div>` : ""}</td><td data-l="Автор">${esc(p.creator_name || "None")}</td><td data-l="Аккаунт">${esc(p.account_name)}</td><td data-l="Просмотры" class="num">${p.views ?? "–"}</td>
+      ${o.posts.map(p => `<tr><td data-l="Статус">${pst(p)}</td><td data-l="Клип" class="c-main">${p.url ? `<a class="lnk" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a>` : esc(p.title)}${p.error ? `<div class="err" style="margin:2px 0 0">${esc(p.error)}</div>` : ""}</td><td data-l="Автор">${esc(p.creator_name || "Нет")}</td><td data-l="Аккаунт">${esc(p.account_name)}</td><td data-l="Просмотры" class="num">${p.views ?? "–"}</td>
         <td class="c-act" style="text-align:right">${p.status === "scheduled" ? `<button class="btn sm" data-act="pcancel" data-id="${p.id}">Отмена</button>` : p.status === "failed" ? `<button class="btn sm" data-act="pretry" data-id="${p.id}">Повторить</button>` : ""}</td></tr>`).join("")}</table></div>`
       : `<p class="help">В очереди и в публикациях пока пусто.</p>`}</div>`);
 }
@@ -2794,14 +2786,14 @@ function drawUsage() {
 // With sign-in off there is no profile or password to manage. The AI section is for whoever runs the server.
 const setTabs = () => [
   ...(S.status.user?.is_admin ? [["ai", "AI", "bolt", "Ваш ИИ: сервис, модель и ключ"]] : []),
-  ...(S.status.accounts === false ? [] : [["profile", "Profile", "user", "Имя, почта и способ входа"],
-                                          ["security", "Security", "lock", "Пароль и выход"]]),
+  ...(S.status.accounts === false ? [] : [["profile", "Профиль", "user", "Имя, почта и способ входа"],
+                                          ["security", "Безопасность", "lock", "Пароль и выход"]]),
   ["apps", "Подключённые приложения", "plug", "Куда публикуются клипы"],
-  ...(S.status.user?.is_admin ? [["storage", "Storage", "folder", "Где хранятся видео и клипы"]] : [])];
+  ...(S.status.user?.is_admin ? [["storage", "Хранилище", "folder", "Где хранятся видео и клипы"]] : [])];
 function aiHints() {
   const k = S.ai, sel = $("#ai_provider"); if (!k || !sel) return;
   const pv = k.providers.find(x => x.id === sel.value) || k.providers[0], same = pv.id === k.provider;
-  $("#ai_key").placeholder = same && k.has_key ? `Saved${k.key_hint ? ", ends in " + k.key_hint : ""}. Paste a new key to replace it` : pv.needs_key ? "Вставьте ключ" : "Не требуется";
+  $("#ai_key").placeholder = same && k.has_key ? `Сохранён${k.key_hint ? ", заканчивается на " + k.key_hint : ""}. Вставьте новый ключ, чтобы заменить` : pv.needs_key ? "Вставьте ключ" : "Не требуется";
   $("#ai_keyhint").innerHTML = pv.key_url ? `${pv.needs_key ? "Получить ключ на" : "Настроить на"} <a href="${esc(pv.key_url)}" target="_blank" rel="noopener">${esc(pv.key_url.replace("https://", ""))}</a>. Ключ хранится на этом сервере и больше не показывается.` : "Ключ хранится на этом сервере и больше не показывается.";
   $("#ai_model").placeholder = pv.example ? "Например " + pv.example : "Идентификатор модели, точно как у сервиса";
   $("#ai_base").placeholder = pv.address || "http://127.0.0.1:1234/v1";
@@ -2831,37 +2823,37 @@ async function drawSettings() {
     }
     if (tab === "profile") {
       const joined = me.created_at ? new Date(me.created_at * 1000).toLocaleDateString([], {day: "numeric", month: "long", year: "numeric"}) : "";
-      body.innerHTML = `<section class="set-sec"><h2>Profile</h2><p class="help">Так вы выглядите в narezalka.</p>
+      body.innerHTML = `<section class="set-sec"><h2>Профиль</h2><p class="help">Так вы выглядите в narezalka.</p>
         <div class="prof">${meAvatar(me).replace('class="avatar me-pic"', 'class="avatar prof-pic"')}<div><b>${esc(me.name)}</b><span>${esc(me.email)}</span></div></div>
         <dl class="kv"><div><dt>Почта</dt><dd>${esc(me.email)} ${me.verified === false ? `<span class="pill warn">Не подтверждена</span>` : `<span class="pill ok">Подтверждена</span>`}</dd></div>
-          <div><dt>Способ входа</dt><dd>${me.google ? `Google${me.has_password ? " and password" : ""}` : "Почта и пароль"}</dd></div>
-          <div><dt>Тип аккаунта</dt><dd>${me.is_admin ? "Admin" : "Стандартный"}</dd></div>
+          <div><dt>Способ входа</dt><dd>${me.google ? `Google${me.has_password ? " и пароль" : ""}` : "Почта и пароль"}</dd></div>
+          <div><dt>Тип аккаунта</dt><dd>${me.is_admin ? "Администратор" : "Стандартный"}</dd></div>
           ${joined ? `<div><dt>С нами с</dt><dd>${joined}</dd></div>` : ""}</dl>
         ${me.google ? `<p class="sub">Имя и фото берутся из аккаунта Google.</p>` : ""}</section>`;
     }
     if (tab === "security") {
       body.innerHTML = `<section class="set-sec"><h2>Пароль</h2><p class="help">${me.has_password ? "Смените пароль для входа. Остальные устройства выйдут из аккаунта." : me.google ? "Вы входите через Google. Можно также задать пароль для входа по почте." : ""}</p>
           <div class="fields narrow">${me.has_password ? `<label class="f">Текущий пароль<input id="pw_cur" type="password" autocomplete="current-password"></label>` : ""}
-            <label class="f">${me.has_password ? "New password" : "Пароль"}<input id="pw_new" type="password" autocomplete="new-password" placeholder="Не меньше 8 символов"></label></div>
+            <label class="f">${me.has_password ? "Новый пароль" : "Пароль"}<input id="pw_new" type="password" autocomplete="new-password" placeholder="Не меньше 8 символов"></label></div>
           <div class="row" style="margin-top:14px"><button class="btn primary" data-act="pwsave">${me.has_password ? "Сменить пароль" : "Задать пароль"}</button>
             ${me.has_password ? `<a class="btn ghost" href="/reset">Забыли?</a>` : ""}</div></section>
-        <section class="set-sec"><h2>Sessions</h2><p class="help">Выйти из narezalka на этом устройстве. Смена пароля выведет и все остальные устройства.</p>
-          <button class="btn" data-act="logout">${ic("signout")}Sign out</button></section>
-        <section class="set-sec"><h2 style="color:var(--bad)">Удалить аккаунт</h2><p class="help">Removes your account and everything in it for good: creators, recordings, videos, clips and history.</p>
+        <section class="set-sec"><h2>Сеансы</h2><p class="help">Выйти из narezalka на этом устройстве. Смена пароля выведет и все остальные устройства.</p>
+          <button class="btn" data-act="logout">${ic("signout")}Выйти</button></section>
+        <section class="set-sec"><h2 style="color:var(--bad)">Удалить аккаунт</h2><p class="help">Удаляет аккаунт и всё в нём навсегда: авторов, записи, видео, клипы и историю.</p>
           <button class="btn danger" data-act="delaccount">${ic("trash")}Удалить мой аккаунт</button></section>`;
     }
     if (tab === "storage") {
       const s = S.stor = await api("/api/storage");
       const usedPct = s.total_gb ? Math.min(100, Math.max(1, 100 * (s.total_gb - s.free_gb) / s.total_gb)) : 0;
       const gb = n => `${Number(n).toLocaleString(undefined, {maximumFractionDigits: 1})} GB`;
-      body.innerHTML = `<section class="set-sec"><h2>Storage</h2><p class="help">Everything narezalka keeps is in one folder: your videos, clips, recordings, creators and settings. You can open it, back it up, or move it to a drive with more room.</p>
+      body.innerHTML = `<section class="set-sec"><h2>Хранилище</h2><p class="help">Всё, что хранит narezalka, лежит в одной папке: видео, клипы, записи, авторы и настройки. Её можно открыть, сохранить копию или перенести на диск посвободнее.</p>
           ${s.full ? `<div class="note" style="margin:0 0 14px">${ic("warn")}<span><b>Этот диск почти заполнен, поэтому narezalka не примет новые видео.</b> Свободно ${gb(s.free_gb)} на ${esc(s.drive)}; нужно минимум ${gb(s.min_free_gb)}. Освободите место или перенесите папку на другой диск ниже.</span></div>` : ""}
           ${s.pending ? `<div class="note" style="margin:0 0 14px">${ic("clock")}<span><b>Папка изменится на ${esc(s.pending)} при следующем запуске narezalka.</b> Закройте narezalka и запустите снова. <button class="btn sm ghost" data-act="storcancel">Отменить</button></span></div>` : ""}
-          <div class="stor-path"><code>${esc(s.path)}</code>${s.local ? `<button class="btn" data-act="storopen">${ic("folder")}Open folder</button>` : ""}</div>
-          <div class="stor-bar ${s.full ? "low" : ""}" role="img" aria-label="${Math.round(usedPct)}% of the drive is used"><i style="width:${usedPct}%"></i></div>
-          <div class="stor-nums"><span>narezalka использует <b>${gb(s.used_gb)}</b></span><span><b>${gb(s.free_gb)}</b> free of ${gb(s.total_gb)} on ${esc(s.drive)}</span></div>
+          <div class="stor-path"><code>${esc(s.path)}</code>${s.local ? `<button class="btn" data-act="storopen">${ic("folder")}Открыть папку</button>` : ""}</div>
+          <div class="stor-bar ${s.full ? "low" : ""}" role="img" aria-label="Занято ${Math.round(usedPct)}% диска"><i style="width:${usedPct}%"></i></div>
+          <div class="stor-nums"><span>narezalka использует <b>${gb(s.used_gb)}</b></span><span><b>${gb(s.free_gb)}</b> свободно из ${gb(s.total_gb)} на ${esc(s.drive)}</span></div>
           ${s.fixed ? `<p class="sub" style="margin-top:16px">Папка задана через PEAKCUT_DATA в файле .env. Измените её там или удалите эту строку, чтобы выбирать папку здесь.</p>`
-            : S.storOpen ? `<div class="stor-change"><label class="f">Новая папка<span class="with"><input id="stor_new" placeholder="Например D:\\narezalka" spellcheck="false" value="${esc(S.storNew || "")}">${s.local ? `<button class="btn" type="button" data-act="storpick">Browse</button>` : ""}</span></label>
+            : S.storOpen ? `<div class="stor-change"><label class="f">Новая папка<span class="with"><input id="stor_new" placeholder="Например D:\\narezalka" spellcheck="false" value="${esc(S.storNew || "")}">${s.local ? `<button class="btn" type="button" data-act="storpick">Выбрать</button>` : ""}</span></label>
                 <label class="ck"><input type="checkbox" id="stor_move" checked>Перенести туда всё из текущей папки</label>
                 <p class="sub">Изменение применится при следующем запуске narezalka, поэтому ничего не переносится во время создания видео.</p>
                 <div class="row"><button class="btn primary" data-act="storsave">Использовать эту папку</button><button class="btn ghost" data-act="storchange">Отмена</button></div></div>`
@@ -2884,11 +2876,11 @@ async function drawSettings() {
           ["Создайте проект и включите <b>YouTube Data API v3</b>.", "Создайте <b>OAuth client ID</b> типа <b>Web application</b>.",
            "Добавьте адрес ниже в <b>Authorised redirect URIs</b>.", "Вставьте сюда Client ID и Client secret."],
           "Пока Google не проверит приложение, при подключении будет предупреждение, а загрузки останутся приватными."],
-        instagram: ["https://developers.facebook.com/apps", "Meta for Developers",
-          ["Создайте <b>Business</b>-приложение и добавьте <b>Instagram</b> (API setup with Instagram login).",
+        instagram: ["https://developers.facebook.com/apps", "Meta для разработчиков",
+          ["Создайте <b>Business</b>-приложение и добавьте <b>Instagram</b> (настройка API со входом через Instagram).",
            "В разделе <b>Business login settings</b> добавьте адрес ниже как redirect URL.", "Вставьте сюда <b>Instagram app ID</b> и <b>Instagram app secret</b>."],
           "Работает с аккаунтами Creator и Business в Instagram. Пока Meta не проверит приложение, подключаться смогут только добавленные тестировщики."],
-        tiktok: ["https://developers.tiktok.com/apps", "TikTok for Developers",
+        tiktok: ["https://developers.tiktok.com/apps", "TikTok для разработчиков",
           ["Создайте приложение и добавьте <b>Login Kit</b> и <b>Content Posting API</b> с включённым Direct Post.",
            "Добавьте адрес ниже как redirect URI с правами <b>user.info.basic</b> и <b>video.publish</b>.", "Вставьте сюда Client key и Client secret."],
           "Пока TikTok не проверит приложение, клипы публикуются приватно: их видит только владелец аккаунта."]};
@@ -3748,7 +3740,7 @@ document.addEventListener("click", async e => {
       try {
         const r = await send("/api/ai/models", {provider: $("#ai_provider").value, base_url: $("#ai_base").value, key: $("#ai_key").value});
         $("#ai_models").innerHTML = r.models.map(m => `<option value="${esc(m)}">`).join("");
-        toast(r.models.length ? `${r.models.length} models found. Click the model box to pick one.` : "Сервис не вернул моделей. Впишите модель вручную.", r.models.length ? "ok" : "");
+        toast(r.models.length ? `Найдено моделей: ${r.models.length}. Нажмите на поле модели, чтобы выбрать.` : "Сервис не вернул моделей. Впишите модель вручную.", r.models.length ? "ok" : "");
         if (r.models.length) $("#ai_model").focus();
       } finally { b.disabled = false; }
       return;
@@ -3760,8 +3752,8 @@ document.addEventListener("click", async e => {
         let ok = null, why = "";
         try { ok = await send("/api/ai/test"); } catch (err) { why = err.message; }
         S.status = await api("/api/status"); drawShell(); await drawSettings();
-        if (ok) toast(`Saved. ${ok.model} answered, so the AI is ready.`, "ok");
-        else toast(`Saved, but the test failed. ${why}`, "bad");
+        if (ok) toast(`Сохранено. ${ok.model} ответил — ИИ готов.`, "ok");
+        else toast(`Сохранено, но проверка не прошла. ${why}`, "bad");
       } finally { b.disabled = false; }
       return;
     }
@@ -3967,19 +3959,19 @@ document.addEventListener("click", async e => {
       if (!await ask("Удалить выбранное?", `Это навсегда удалит ${what}. Отменить нельзя. Видео, которое ещё создаётся, будет остановлено.`, "Удалить", true)) return;
       const r = await send("/api/bulk/delete", {videos: jobsSel, clips: clipsSel});
       sel().clear(); await tick(); render();
-      return toast(`Deleted ${r.videos} video${r.videos === 1 ? "" : "s"} and ${r.clips} clip${r.clips === 1 ? "" : "s"}` + (r.skipped ? `. ${r.skipped} clips still being made were left alone.` : ""), "ok");
+      return toast(`Удалено видео: ${r.videos}, клипов: ${r.clips}` + (r.skipped ? `. ${r.skipped} клипов, которые ещё создавались, не тронуты.` : ""), "ok");
     }
     if (a === "delcreator") {
       const c = creator(); if (!c) return;
       const n = S.jobs.filter(j => j.creator === c.id).length;
-      if (!await askTyped(`Удалить ${c.name}?`, `This removes the creator, their settings${n ? `, and their ${n} video${n === 1 ? "" : "s"} with all the clips` : ""} for good. It cannot be undone.`, c.name, "Удалить creator")) return;
+      if (!await askTyped(`Удалить ${c.name}?`, `Удаляет автора и его настройки${n ? `, и видео (${n}) со всеми клипами` : ""} навсегда. Это нельзя отменить.`, c.name, "Удалить автора")) return;
       await api(`/api/creators/${encodeURIComponent(c.id)}`, {method:"DELETE"});
       S.creators = S.creators.filter(x => x.id !== c.id); S.jobs = S.jobs.filter(j => j.creator !== c.id);
       go("overview"); toast("Автор удалён", "ok"); return tick();
     }
     if (a === "delaccount") {
       const me = S.status.user;
-      const typed = await askTyped("Удалить аккаунт?", `This removes your account and everything in it for good: creators, recordings, videos, clips, connected accounts and history.`, me.email, "Удалить мой аккаунт");
+      const typed = await askTyped("Удалить аккаунт?", `Удаляет аккаунт и всё в нём навсегда: авторов, записи, видео, клипы, подключённые аккаунты и историю.`, me.email, "Удалить мой аккаунт");
       if (!typed) return;
       await send("/api/account/delete", {confirm: typed});
       location.href = "/"; return;
@@ -3993,7 +3985,7 @@ document.addEventListener("click", async e => {
     }
     if (a === "deljob") {
       if (!await ask("Удалить это видео?", "Видео и все его клипы удалятся навсегда. Это нельзя отменить. Если видео ещё создаётся, оно будет остановлено.", "Удалить", true)) return;
-      await api(`/api/jobs/${d.j}`, {method:"DELETE"}); toast("Deleted"); return tick();
+      await api(`/api/jobs/${d.j}`, {method:"DELETE"}); toast("Удалено"); return tick();
     }
     if (a === "chadd") {
       const k = d.p, v = $("#chan_" + k)?.value.trim();
@@ -4014,7 +4006,7 @@ document.addEventListener("click", async e => {
         const j = await send(`/api/creators/${cid0}/live`, d.url ? {channel: d.url} : {});
         if (j?.id) { const c = S.creators.find(x => x.id === cid0); if (c) c.live_job = j.id; if (!jobOf(j.id)) S.jobs.unshift(j); render(); }
         const still = creatorId() === cid0;
-        toast(still ? "Запись началась. Клипы появляются ниже по мере готовности." : `Запись started for ${S.creators.find(x => x.id === cid0)?.name || "that creator"}.`, "ok");
+        toast(still ? "Запись началась. Клипы появляются ниже по мере готовности." : `Запись началась для ${S.creators.find(x => x.id === cid0)?.name || "этого автора"}.`, "ok");
         if (still) setTab("clips");
       } catch (e) { b.disabled = false; b.innerHTML = was; throw e; }
       return tick();
@@ -4026,11 +4018,11 @@ document.addEventListener("click", async e => {
       toast("Запись остановлена. Готовые клипы сохранены.", "ok");
       api(`/api/live/${d.j}/stop`, {method:"POST"}).catch(e => toast(e.message, "bad")).finally(tick); return;
     }
-    if (a === "clipnow") { await send(`/api/live/${d.j}/clip`, {seconds:Number(d.s)}); return toast(`Clipping the last ${d.s} секунд…`, "ok"); }
+    if (a === "clipnow") { await send(`/api/live/${d.j}/clip`, {seconds:Number(d.s)}); return toast(`Нарезаю последние ${d.s} секунд…`, "ok"); }
     if (a === "resendverify") {
       b.disabled = true;
       try { const r = await send("/api/auth/resend-verification"); if (r.verified) { S.status = await api("/api/status"); drawShell(); return toast("Почта уже подтверждена.", "ok"); }
-        toast(r.mail_ready ? `New link sent to ${S.status.user.email}. Check your spam folder too.` : "Почта на этом сервере ещё не настроена, поэтому ссылка записана в лог сервера.", r.mail_ready ? "ok" : "bad"); }
+        toast(r.mail_ready ? `Новая ссылка отправлена на ${S.status.user.email}. Проверьте и папку «Спам».` : "Почта на этом сервере ещё не настроена, поэтому ссылка записана в лог сервера.", r.mail_ready ? "ok" : "bad"); }
       catch (e) { toast(e.message, "bad"); }
       b.disabled = false; return;
     }
@@ -4054,11 +4046,11 @@ document.addEventListener("click", async e => {
     if (a === "copytext") { await navigator.clipboard.writeText(d.t); return toast("Copied", "ok"); }
     if (a === "ytcookies") {
       await send("/api/youtube-cookies", d.remove ? {remove: true} : {text: $("#ytc").value}, "PUT");
-      S.setupOpen = ""; toast(d.remove ? "Cookies YouTube removed." : "Saved. Ссылки YouTube will use them now.", "ok"); return drawSettings();
+      S.setupOpen = ""; toast(d.remove ? "Куки YouTube удалены." : "Сохранено. Теперь YouTube будет их использовать.", "ok"); return drawSettings();
     }
     if (a === "appsave") {
       await send("/api/apps", {platform: d.p, client_id: $("#app_id").value, client_secret: $("#app_secret").value}, "PUT");
-      S.setupOpen = ""; S.status = await api("/api/status"); toast("Saved. People can connect now.", "ok"); return drawSettings();
+      S.setupOpen = ""; S.status = await api("/api/status"); toast("Сохранено. Теперь пользователи могут подключаться.", "ok"); return drawSettings();
     }
     if (a === "bell") return openBell();
     if (a === "feedback") return openFeedback("bug");
@@ -4070,7 +4062,7 @@ document.addEventListener("click", async e => {
     if (a === "cdiscard") { drawCreatorForm(); return toast("Изменения отменены"); }
     if (a === "pause") { await send("/api/settings", {paused:!S.overview.paused}, "PUT"); return loadOverview(); }
     if (a === "pcancel" || a === "pretry") { await api(`/api/posts/${d.id}/${a === "pcancel" ? "cancel" : "retry"}`, {method:"POST"}); return loadOverview(); }
-    if (a === "ssave") { await saveSettings(); toast("Saved", "ok"); return drawSettings(); }
+    if (a === "ssave") { await saveSettings(); toast("Сохранено", "ok"); return drawSettings(); }
     if (a === "plansave") {
       const p = {}; $$("#sform [data-plan]").forEach(i => { (p[i.dataset.plan] ??= {})[i.dataset.f] = Number(i.value); });
       await send("/api/settings", {plans:p}, "PUT"); S.status = await api("/api/status"); toast("Тарифы сохранены", "ok"); return drawSettings();
@@ -4090,7 +4082,7 @@ document.addEventListener("click", async e => {
     if (a === "postnow" || a === "postqueue") {
       const accs = $$("#clipdlg [data-pacc]:checked").map(i => i.value);
       if (!accs.length) return toast("Сначала отметьте хотя бы один аккаунт.", "bad");
-      if (a === "postnow" && !await ask("Опубликовать сейчас?", `This clip goes to ${accs.length} account${accs.length > 1 ? "s" : ""} straight away.`, "Опубликовать сейчас")) return;
+      if (a === "postnow" && !await ask("Опубликовать сейчас?", `Клип сразу уйдёт в аккаунты: ${accs.length}.`, "Опубликовать сейчас")) return;
       await send("/api/posts", {job:D.jid, clip:D.cid, accounts:accs, now:a === "postnow"});
       toast(a === "postnow" ? "Публикуется сейчас" : "Добавлено в очередь", "ok"); return tick();
     }
