@@ -628,7 +628,7 @@ function drawAdd(variant) {
         <button type="button" data-seg="o_quality" data-v="720" aria-pressed="${String(quality) === "720"}">720p<small>Быстро</small></button>
         <button type="button" data-seg="o_quality" data-v="1080" aria-pressed="${String(quality) === "1080"}">1080p<small>Чётче, примерно в 2 раза медленнее</small></button></div></div>
       <div class="ob wide"><div class="ot">Субтитры на видео</div>
-        <div class="row"><button type="button" class="chip" data-act="capplace" data-caption-style ${c?.captions === false ? "disabled" : ""}>Разместить субтитры</button>
+        <div class="row"><button type="button" class="chip" data-act="capplace" data-caption-style>Разместить субтитры</button>
           <span class="hint">Перетащите их куда нужно</span></div></div>
       <div class="ob"><div class="ot">Часть видео</div><div class="range">
         <label>От<input id="o_from" type="number" min="0" placeholder="начало" aria-label="С минуты">мин</label>${ic("arrowr")}
@@ -2215,7 +2215,7 @@ function drawClipDlg(full) {
         <div class="two"><label class="f">Стиль субтитров<select data-f="style" data-caption-style ${c.captions === false ? "disabled" : ""}>${opts(S.status.styles, c.style)}</select></label>
           <label class="f">Раскладка<select data-f="layout">${opts(S.status.layouts, c.layout)}</select></label></div>
         <div class="f"><span class="ot" style="margin:0">Субтитры на видео <span id="cap_size_val" style="font-weight:400;color:var(--dim)">${Math.round((c.caption_scale ?? j.options?.caption_scale ?? 1) * 100)}%</span></span>
-          <button type="button" class="btn" data-act="capplace" data-caption-style ${c.captions === false ? "disabled" : ""}>Разместить субтитры</button></div>
+          <button type="button" class="btn" data-act="capplace" data-caption-style>Разместить субтитры</button></div>
         <div class="two"><label class="f">Начало (секунды)<input data-f="start" type="number" step="0.5" value="${c.start}"></label>
           <label class="f">Конец (секунды)<input data-f="end" type="number" step="0.5" value="${c.end}"></label></div>
         ${isBait ? `<h3>Положение для этого клипа</h3>
@@ -2392,14 +2392,14 @@ function drawCapDlg() {
   }
   dlg.innerHTML = `<div class="cap-wrap">
     <div class="cap-head"><h2>Разместите субтитры</h2><button type="button" class="btn icon ghost" data-act="capclose" aria-label="Закрыть">${ic("x")}</button></div>
-    <p class="help" style="margin:0">The picture is your layout (${esc(S.status.layouts?.[L] || L)}). Drag the words to move them, a corner to make them bigger or smaller. Arrow keys move; + and − resize.</p>
+    <p class="help" style="margin:0">${cap.captions ? "" : "Субтитры сейчас выключены: «Готово» включит их и пересоздаст клипы. "}The picture is your layout (${esc(S.status.layouts?.[L] || L)}). Drag the words to move them, a corner to make them bigger or smaller. Arrow keys move; + and − resize.</p>
     <div class="cap-frame" id="capFrame" tabindex="0" aria-label="Место субтитров"${bg}>${scene}
       <div class="cap-line" id="capLine" style="left:${(cap.x * 100).toFixed(2)}%;top:${(cap.y * 100).toFixed(2)}%;font-family:${s.font || "system-ui"},system-ui,sans-serif;font-weight:${s.w || 800}">${esc(txt)}<span class="cap-h nw" data-cap-h="1"></span><span class="cap-h ne" data-cap-h="1"></span><span class="cap-h sw" data-cap-h="1"></span><span class="cap-h se" data-cap-h="1"></span></div>
     </div>
     <div class="cap-foot"><span class="cap-pct" id="capPct">${Math.round(cap.scale * 100)}%</span><span class="grow"></span>
       <button type="button" class="btn" data-act="capreset">Сбросить</button>
       <button type="button" class="btn ghost" data-act="capclose">Отмена</button>
-      <button type="button" class="btn primary" data-act="capsave" ${cap.captions ? "" : "disabled"}>Готово</button></div>
+      <button type="button" class="btn primary" data-act="capsave">Готово</button></div>
   </div>`;
 }
 function paintCap() {
@@ -2697,13 +2697,17 @@ document.addEventListener("click", async e => {
       const cap = D.cap, place = {x: roundN(cap.x, 4), y: roundN(cap.y, 4), scale: roundN(cap.scale, 3)};
       b.disabled = true;
       if (cap.kind === "job") {
-        const job = await send(`/api/jobs/${cap.jobId}/captions`, place, "PUT");
+        const job = await send(`/api/jobs/${cap.jobId}/captions`, {...place, captions: true}, "PUT");
         const k = S.jobs.findIndex(x => x.id === job.id); if (k >= 0) S.jobs[k] = job;
         $("#capdlg").close();
         if (D.jid) { D.sig = ""; drawClipDlg(true); }
         return toast("Субтитры перемещены. Все клипы этого видео создаются заново.", "ok");
       }
       const A = att();
+      if (!cap.captions) {
+        const tg = $("#o_captions");
+        if (tg) { tg.checked = true; tg.dataset.overridden = "true"; syncCaptionStyle(tg); }
+      }
       A.caption_x = place.x; A.caption_y = place.y; A.caption_scale = place.scale;
       const who = targetCreator();
       if (who) {

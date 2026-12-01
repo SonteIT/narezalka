@@ -113,6 +113,12 @@ with ctx.as_user(u.id):
     check("every clip carries the place", [(c["caption_x"], c["caption_y"], c["caption_scale"]) for c in job["clips"]],
           [(.3, .6, 1.5), (.3, .6, 1.5)])
     check("every clip is made again", [c["status"] for c in job["clips"]], ["queued", "queued"])
+    for c in job["clips"]:
+        c.update(status="done", captions=False)
+    job["options"]["captions"] = False
+    jobs.set_caption_place(job, {"x": .5, "y": .5, "scale": 1, "captions": True})
+    check("placing captions can turn them on for every clip",
+          (job["options"]["captions"], [c["captions"] for c in job["clips"]]), (True, [True, True]))
 
 # ---- a creator can remember the place for their next videos
 with ctx.as_user(u.id):

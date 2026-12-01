@@ -1329,7 +1329,7 @@ def remove_overlay(jid: str):
 
 @app.put("/api/jobs/{jid}/captions")
 def place_captions(jid: str, body: dict = Body(...)):
-    """Move and size the captions of every clip of this video."""
+    """Move and size the captions of every clip of this video, turning them on when asked."""
     job = _job_or_404(jid)
     _video_writable(job)
     _throttle("captions:" + ctx.uid(), 30, 600, "That's a lot of caption changes in a short time. Wait a minute.")

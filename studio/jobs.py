@@ -342,11 +342,17 @@ def clean_caption_place(place) -> dict:
 
 
 def set_caption_place(job, place) -> dict:
-    """Move and size the captions of every clip in this video."""
+    """Move and size the captions of every clip in this video; optionally turn them on."""
     p = clean_caption_place(place)
     job["options"].update(caption_x=p["x"], caption_y=p["y"], caption_scale=p["scale"])
+    caps = place.get("captions") if isinstance(place, dict) else None
+    if caps is not None:
+        job["options"]["captions"] = bool(caps)
+    on = job["options"].get("captions", True) is not False
     for c in job["clips"]:
         c.update(caption_x=p["x"], caption_y=p["y"], caption_scale=p["scale"])
+        if caps is not None:
+            c["captions"] = on
     requeue_clips(job)
     return p
 
